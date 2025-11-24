@@ -163,7 +163,7 @@ def update_shot_chart(player, seasons):
     with output_shot_chart:
         output_shot_chart.clear_output(wait=True)
         if not seasons:
-            print("⚠️ Please select at least one season.")
+            print("Please select at least one season.")
         else:
             fig = plot_hex_shot_chart(shot_data, player, list(seasons))
             fig.show()
@@ -184,7 +184,7 @@ shot_chart_controls = VBox([
     output_shot_chart
 ])
 
-print("📊 SHOT CHART (Interactive)")
+print("SHOT CHART")
 shot_chart_controls
 
 # %%
@@ -233,8 +233,10 @@ ppp_controls = VBox([
     output_ppp_heatmap
 ])
 
-print("\n\n📈 PPP HEATMAP (Interactive)")
+print("PPP HEATMAP")
 ppp_controls
 
 # %%
 update_ppp_heatmap(team_dropdown.value, season_dropdown.value)
+
+# %%

@@ -270,25 +270,7 @@ def detect_outliers_iqr(df: pd.DataFrame) -> pd.DataFrame:
     print("  - Domain-specific exceptions → contextual decision")
 
     return outlier_df
-# --------------------------------- MELIHs MÜLL ???! --------------------------------- 
-
-def find_column(df: pd.DataFrame, candidates: Iterable[str]) -> Optional[str]:
-    """Return the first matching column name (case-insensitive) from `candidates`.
-
-    Parameters
-    ----------
-    df:
-        Input DataFrame.
-    candidates:
-        Iterable of candidate column names (any casing).
-    """
-
-    lower_map = {col.lower(): col for col in df.columns}
-    for cand in candidates:
-        if cand.lower() in lower_map:
-            return lower_map[cand.lower()]
-    return None
-
+# ------------------------------------------------------------------ 
 
 def bin_distance(distance: pd.Series, bin_size: int = 4, max_range: int = 40) -> pd.Series:
     """Bin shot distance for smoother trends."""
@@ -301,8 +283,11 @@ def bin_distance(distance: pd.Series, bin_size: int = 4, max_range: int = 40) ->
 def plot_distance_profile(df: pd.DataFrame) -> None:
     """Plot shot distance and efficiency by distance."""
 
-    dist_col = find_column(df, ["shot_distance", "distance", "loc_x"])
-    outcome_col = find_column(df, ["shot_made_flag", "made", "shot_result"])
+    dist_candidates = ["SHOT_DISTANCE", "DISTANCE", "LOC_X"]
+    outcome_candidates = ["SHOT_MADE_FLAG"]
+
+    dist_col = next((col for col in dist_candidates if col in df.columns), None)
+    outcome_col = next((col for col in outcome_candidates if col in df.columns), None)
 
     if not dist_col:
         print("No distance column found – skipping distance analysis.")
@@ -340,8 +325,8 @@ def plot_distance_profile(df: pd.DataFrame) -> None:
 def plot_zone_efficiency(df: pd.DataFrame) -> None:
     """Analyze efficiency by shot zone."""
 
-    zone_col = find_column(df, ["shot_zone_basic", "zone", "area"])
-    outcome_col = find_column(df, ["shot_made_flag", "made", "shot_result"])
+    zone_col = "SHOT_ZONE_BASIC" if "SHOT_ZONE_BASIC" in df.columns else None
+    outcome_col = "SHOT_MADE_FLAG" if "SHOT_MADE_FLAG" in df.columns else None
 
     if not zone_col or not outcome_col:
         print("Shot zone analysis skipped (zone or outcome column missing).")
@@ -367,10 +352,15 @@ def plot_zone_efficiency(df: pd.DataFrame) -> None:
 def plot_time_pressure(df: pd.DataFrame) -> None:
     """Analyze FG% under time pressure."""
 
-    minute_col = find_column(df, ["minutes_remaining", "minute_remaining"])
-    second_col = find_column(df, ["seconds_remaining", "second_remaining"])
-    period_col = find_column(df, ["period", "quarter"])
-    outcome_col = find_column(df, ["shot_made_flag", "made", "shot_result"])
+    minute_candidates = ["minutes_remaining", "minute_remaining"]
+    second_candidates = ["seconds_remaining", "second_remaining"]
+    period_candidates = ["period", "quarter"]
+    outcome_candidates = ["shot_made_flag", "made", "shot_result"]
+
+    minute_col = next((col for col in minute_candidates if col in df.columns), None)
+    second_col = next((col for col in second_candidates if col in df.columns), None)
+    period_col = next((col for col in period_candidates if col in df.columns), None)
+    outcome_col = next((col for col in outcome_candidates if col in df.columns), None)
 
     if not (minute_col and second_col and period_col and outcome_col):
         print("Time-pressure analysis skipped (missing time or outcome columns).")
@@ -613,7 +603,7 @@ def calculate_ppp(df: pd.DataFrame, team: str, season: str, top_n: int = 10) -> 
     """
     Calculate Points Per Possession (PPP) per zone per top-N players of a team.
     
-    PPP = (makes × points) / attempts
+    PPP = (points scored) / attempts
     - 2pt: 2 points
     - 3pt: 3 points
     """
@@ -642,15 +632,15 @@ def calculate_ppp(df: pd.DataFrame, team: str, season: str, top_n: int = 10) -> 
             
             if len(zone_data) > 0:
                 attempts = zone_data['SHOT_ATTEMPTED_FLAG'].sum()
-                makes = zone_data['SHOT_MADE_FLAG'].sum()
-                points = (makes * zone_data['points_value']).sum()
+                # Punkte: nur für gemachte Würfe zählen
+                points = (zone_data['SHOT_MADE_FLAG'] * zone_data['points_value']).sum()
                 ppp = points / attempts if attempts > 0 else 0
                 
                 ppp_data.append({
                     'PLAYER_NAME': player,
                     'SHOT_ZONE_BASIC': zone,
                     'attempts': attempts,
-                    'makes': makes,
+                    'makes': zone_data['SHOT_MADE_FLAG'].sum(),
                     'ppp': ppp
                 })
     
@@ -675,7 +665,6 @@ def calculate_ppp(df: pd.DataFrame, team: str, season: str, top_n: int = 10) -> 
     )
     
     return ppp_matrix
-
 
 def plot_ppp_heatmap(
     ppp_matrix: pd.DataFrame,

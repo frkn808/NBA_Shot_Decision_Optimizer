@@ -194,7 +194,7 @@ def summarize_data_types_and_stats(df: pd.DataFrame) -> None:
 
         display(summary_df)
 
-def detect_outliers_iqr(df: pd.DataFrame) -> pd.DataFrame:
+def detect_outliers_iqr(df: pd.DataFrame) -> None:
     """
     Detect outliers in a single pandas DataFrame using the IQR (Interquartile Range) method.
 
@@ -214,8 +214,7 @@ def detect_outliers_iqr(df: pd.DataFrame) -> pd.DataFrame:
         df (pd.DataFrame): The DataFrame to analyze.
 
     Returns:
-        pd.DataFrame: A DataFrame summarizing detected outliers per numeric column.
-                      Returns an empty DataFrame if no numeric columns or no outliers were found.
+        None: Outputs the outlier summary using print() and display().
     """
 
     print("Detecting outliers using IQR method (1.5 × IQR):")
@@ -269,7 +268,6 @@ def detect_outliers_iqr(df: pd.DataFrame) -> pd.DataFrame:
     print("  - Valid but extreme values → keep")
     print("  - Domain-specific exceptions → contextual decision")
 
-    return outlier_df
 # ------------------------------------------------------------------ 
 
 def bin_distance(distance: pd.Series, bin_size: int = 4, max_range: int = 40) -> pd.Series:
@@ -280,53 +278,67 @@ def bin_distance(distance: pd.Series, bin_size: int = 4, max_range: int = 40) ->
     return pd.cut(distance.clip(upper=max_range), bins=bins, labels=labels, include_lowest=True)
 
 
-def plot_distance_profile(df: pd.DataFrame) -> None:
-    """Plot shot distance and efficiency by distance."""
 
-    dist_candidates = ["SHOT_DISTANCE", "DISTANCE", "LOC_X"]
-    outcome_candidates = ["SHOT_MADE_FLAG"]
-
-    dist_col = next((col for col in dist_candidates if col in df.columns), None)
-    outcome_col = next((col for col in outcome_candidates if col in df.columns), None)
-
+def plot_shot_distance_hist(df: pd.DataFrame) -> None:
+    """Plot histogram of shot distances."""
+    dist_col = next((c for c in ["SHOT_DISTANCE", "DISTANCE", "LOC_X"] if c in df.columns), None)
     if not dist_col:
-        print("No distance column found – skipping distance analysis.")
+        print("No distance column found – skipping histogram.")
         return
 
-    sns.histplot(df[dist_col], bins=40, kde=True, color="#1f77b4")
+    plt.figure()
+    sns.histplot(df[dist_col].dropna(), bins=40, kde=True, color="#1f77b4")
     plt.title("Distribution of Shot Distance")
     plt.xlabel(dist_col)
+    plt.ylabel("Count")
     plt.tight_layout()
     plt.show()
     plt.close()
 
-    if outcome_col:
-        binned = bin_distance(df[dist_col].fillna(0))
-        efficiency = (
-            df.assign(distance_bin=binned)
-            .groupby("distance_bin")[outcome_col]
-            .mean()
-            .dropna()
-            .reset_index()
-        )
+def plot_shot_distance_fg(df: pd.DataFrame, ax=None) -> None:
+    """Plot FG% by distance bins. Can draw on an external ax."""
+    dist_col = next((c for c in ["SHOT_DISTANCE", "DISTANCE", "LOC_X"] if c in df.columns), None)
+    outcome_col = "SHOT_MADE_FLAG" if "SHOT_MADE_FLAG" in df.columns else None
+
+    if not dist_col or not outcome_col:
+        print("Distance or outcome column missing – skipping FG% plot.")
+        return
+
+    # Binning der Distanz
+    binned = pd.cut(df[dist_col].fillna(0), bins=range(0, 40, 2), right=False)
+    efficiency = (
+        df.assign(distance_bin=binned)
+          .groupby("distance_bin")[outcome_col]
+          .mean()
+          .dropna()
+          .reset_index()
+    )
+    efficiency["distance_bin"] = efficiency["distance_bin"].astype(str)
+
+    if ax is None:
+        plt.figure()
         sns.lineplot(data=efficiency, x="distance_bin", y=outcome_col, marker="o")
         plt.xticks(rotation=45)
         plt.ylim(0, 1)
         plt.title("FG% by Distance Bin")
-        plt.ylabel("FG%")
         plt.xlabel("Distance Bin")
+        plt.ylabel("FG%")
         plt.tight_layout()
         plt.show()
         plt.close()
     else:
-        print("FG% by distance skipped (outcome column missing).")
+        sns.lineplot(data=efficiency, x="distance_bin", y=outcome_col,
+                     marker="o", ax=ax)
+        ax.set_xticklabels(ax.get_xticklabels(), rotation=45)
+        ax.set_title("FG% by Distance Bin")
+        ax.set_xlabel("Distance Bin")
+        ax.set_ylabel("FG%")
 
-
-def plot_zone_efficiency(df: pd.DataFrame) -> None:
+def plot_zone_efficiency(df: pd.DataFrame, ax=None) -> None:
     """Analyze efficiency by shot zone."""
 
-    zone_col = "SHOT_ZONE_BASIC" if "SHOT_ZONE_BASIC" in df.columns else None
-    outcome_col = "SHOT_MADE_FLAG" if "SHOT_MADE_FLAG" in df.columns else None
+    zone_col = "SHOT_ZONE_BASIC" 
+    outcome_col = "SHOT_MADE_FLAG"
 
     if not zone_col or not outcome_col:
         print("Shot zone analysis skipped (zone or outcome column missing).")
@@ -339,58 +351,109 @@ def plot_zone_efficiency(df: pd.DataFrame) -> None:
         .sort_values("fg_pct", ascending=False)
     )
 
-    ax = zone_stats["fg_pct"].plot(kind="bar", color="#2ca02c")
+    # Wenn kein ax übergeben wurde, aktuelle Achse verwenden
+    if ax is None:
+        ax = plt.gca()
+
+    # Barplot auf ax zeichnen
+    zone_stats["fg_pct"].plot(kind="bar", color="#2ca02c", ax=ax)
     ax.set_title("FG% by Shot Zone")
     ax.set_ylabel("FG%")
     ax.set_xlabel(zone_col)
-    plt.xticks(rotation=45, ha="right")
-    plt.tight_layout()
-    plt.show()
-    plt.close()
+    ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right")
 
 
-def plot_time_pressure(df: pd.DataFrame) -> None:
-    """Analyze FG% under time pressure."""
+def plot_period_effect(shot_data: pd.DataFrame, ax=None) -> None:
+    """
+    Visualize FG% by PERIOD.
 
-    minute_candidates = ["minutes_remaining", "minute_remaining"]
-    second_candidates = ["seconds_remaining", "second_remaining"]
-    period_candidates = ["period", "quarter"]
-    outcome_candidates = ["shot_made_flag", "made", "shot_result"]
+    Requirements:
+    - Columns: PERIOD, SHOT_DISTANCE, EVENT_TYPE
+    - EVENT_TYPE values: 'Made Shot' or 'Missed Shot'
+    """
 
-    minute_col = next((col for col in minute_candidates if col in df.columns), None)
-    second_col = next((col for col in second_candidates if col in df.columns), None)
-    period_col = next((col for col in period_candidates if col in df.columns), None)
-    outcome_col = next((col for col in outcome_candidates if col in df.columns), None)
+    # Prüfen, ob die benötigten Spalten vorhanden sind
+    required_cols = {'PERIOD', 'SHOT_DISTANCE', 'EVENT_TYPE'}
+    if not required_cols.issubset(shot_data.columns):
+        print("PERIOD oder EVENT_TYPE fehlen – Perioden-Auswertung übersprungen.")
+        return
 
-    if not (minute_col and second_col and period_col and outcome_col):
+    # Filter für gültige Würfe
+    df = shot_data.dropna(subset=['SHOT_DISTANCE'])
+    df = df[df['EVENT_TYPE'].isin(['Made Shot', 'Missed Shot'])]
+
+    # FG% pro Period berechnen
+    period_fg = (
+        df.groupby('PERIOD')
+          .apply(lambda g: (g['EVENT_TYPE'] == 'Made Shot').mean())
+          .reset_index(name='FG_PCT')
+    )
+
+    # Wenn kein ax übergeben wurde, aktuelle Achse verwenden
+    if ax is None:
+        ax = plt.gca()
+
+    # Plot auf ax zeichnen
+    sns.barplot(data=period_fg, x='PERIOD', y='FG_PCT', color='slateblue', ax=ax)
+    ax.set_title('FG% by Quarter (PERIOD)')
+    ax.set_xlabel('PERIOD')
+    ax.set_ylabel('FG%')
+
+
+
+def plot_time_pressure(df: pd.DataFrame, ax=None) -> None:
+    """Analyze FG% under time pressure using fixed column names."""
+
+    # Prüfen, ob alle nötigen Spalten existieren
+    required_cols = ["MINUTES_REMAINING", "SECONDS_REMAINING", "PERIOD", "SHOT_MADE_FLAG"]
+    if not all(col in df.columns for col in required_cols):
         print("Time-pressure analysis skipped (missing time or outcome columns).")
         return
 
-    total_seconds = df[minute_col].fillna(0) * 60 + df[second_col].fillna(0)
-    df = df.assign(seconds_remaining_total=total_seconds, period=df[period_col])
+    # Gesamtsekunden berechnen
+    total_seconds = df["MINUTES_REMAINING"].fillna(0) * 60 + df["SECONDS_REMAINING"].fillna(0)
+    df = df.assign(
+        seconds_remaining_total=total_seconds,
+        period_for_plot=df["PERIOD"]
+    )
 
+    # Zeit-Bins für Shot Clock
     df["time_bin"] = pd.cut(
         df["seconds_remaining_total"],
         bins=[0, 5, 10, 15, 24, 120, 300, 720],
-        labels=["0-5s", "5-10", "10-15", "15-24s", "24s-2m", "2-5m", "5-12m"],
-        include_lowest=True,
+        labels=["0-5s", "5-10s", "10-15s", "15-24s", "24s-2m", "2-5m", "5-12m"],
+        include_lowest=True
     )
 
+    # Berechne FG% pro Period x Time Bin
     time_eff = (
-        df.groupby(["period", "time_bin"])[outcome_col]
+        df.groupby(["period_for_plot", "time_bin"])["SHOT_MADE_FLAG"]
         .mean()
         .reset_index()
-        .dropna()
     )
 
-    sns.lineplot(data=time_eff, x="time_bin", y=outcome_col, hue="period", marker="o")
-    plt.title("FG% by Remaining Shot Clock and Period")
-    plt.xlabel("Shot Clock Bin")
-    plt.ylabel("FG%")
-    plt.ylim(0, 1)
-    plt.tight_layout()
-    plt.show()
-    plt.close()
+    # Period für hue in Plot als String konvertieren
+    time_eff["period_for_plot"] = time_eff["period_for_plot"].astype(str)
+
+    # Wenn kein ax übergeben wurde, aktuelle Achse verwenden
+    if ax is None:
+        ax = plt.gca()
+
+    # Plot auf ax zeichnen
+    sns.lineplot(
+        data=time_eff,
+        x="time_bin",
+        y="SHOT_MADE_FLAG",
+        hue="period_for_plot",
+        marker="o",
+        ax=ax
+    )
+    ax.set_title("FG% by Remaining Shot Clock and Period")
+    ax.set_xlabel("Shot Clock Bin")
+    ax.set_ylabel("FG%")
+    ax.set_ylim(0, 1)
+
+
 
 
 def add_nba_court(fig):
@@ -559,17 +622,17 @@ def plot_hex_shot_chart(
         hovertemplate='%{text}<extra></extra>',
         name=''
     ))
-    
+        
     # Add court
     add_nba_court(fig)
-    
+
     seasons_str = f"{', '.join(seasons)}" if len(seasons) <= 3 else f"{len(seasons)} seasons"
-    
+
     subtitle = (
         f"{seasons_str} | {total_attempts} attempts | {overall_fg_pct:.1%} FG<br>"
         f"<sub>At Rim: {at_rim_pct:.1%} | Mid-Range: {mid_pct:.1%} | 3PT: {three_pct:.1%}</sub>"
     )
-    
+
     fig.update_layout(
         title=f"<b>{player_name}</b> – Shot Chart (FG% Heatmap)<br>{subtitle}",
         xaxis_title="Court X (ft)",
@@ -596,8 +659,271 @@ def plot_hex_shot_chart(
         height=900,
         margin=dict(l=60, r=100, t=120, b=60),
     )
-    
+
     return fig
+
+def plot_shot_count_per_season(df, season_col='SEASON', palette='Set2', figsize=(10,5), show_counts=True):
+    """
+    Plots the number of shots per season as a bar plot.
+
+    Parameters:
+    -----------
+    df : pd.DataFrame
+        DataFrame containing the shot data.
+    season_col : str
+        Column name for the season.
+    palette : str
+        Seaborn color palette.
+    figsize : tuple
+        Figure size.
+    show_counts : bool
+        Whether to show the count numbers on top of the bars.
+    """
+    # Sicherstellen, dass die Spalte existiert
+    if season_col not in df.columns:
+        print(f"Column '{season_col}' not found in DataFrame.")
+        return
+    
+    # Shot Counts pro Saison
+    season_counts = df[season_col].value_counts().sort_index()
+    
+    # Plot
+    plt.figure(figsize=figsize)
+    ax = sns.barplot(x=season_counts.index, y=season_counts.values, palette=palette)
+    
+    plt.title('Shot Count per Season')
+    plt.xlabel('Season')
+    plt.ylabel('Number of Shots')
+    plt.xticks(rotation=45)
+    
+    # Optional Zahlen auf die Balken
+    if show_counts:
+        for p in ax.patches:
+            height = p.get_height()
+            ax.text(
+                p.get_x() + p.get_width()/2.,
+                height + height*0.01,
+                f'{int(height):,}',
+                ha='center', va='bottom', fontsize=9
+            )
+    
+    plt.tight_layout()
+    plt.show()
+
+def plot_shot_type_distribution(df, shot_col='SHOT_TYPE', palette='Set2', figsize=(7,5), show_percent=True):
+    """
+    Plots the distribution of shot types as a bar plot with percentages on the bars.
+
+    Parameters:
+    -----------
+    df : pd.DataFrame
+        DataFrame containing the shot data.
+    shot_col : str
+        Column name for shot type (e.g., 'SHOT_TYPE').
+    palette : str
+        Seaborn color palette.
+    figsize : tuple
+        Figure size.
+    show_percent : bool
+        Whether to show percentage values inside the bars.
+    """
+    if shot_col not in df.columns:
+        print(f"Column '{shot_col}' not found in DataFrame.")
+        return
+
+    plt.figure(figsize=figsize)
+    ax = sns.countplot(x=shot_col, data=df, palette=palette)
+    
+    plt.title('Shot Type Distribution')
+    plt.ylabel('Number of Shots')
+    plt.xlabel(shot_col)
+    plt.xticks(rotation=45)
+
+    if show_percent:
+        total = len(df)
+        for p in ax.patches:
+            height = p.get_height()
+            percent = height / total * 100
+            ax.text(
+                p.get_x() + p.get_width()/2.,
+                height * 0.5,           # mittig im Balken
+                f'{percent:.1f}%', 
+                ha='center', va='center', color='black', fontsize=10
+            )
+    
+    plt.tight_layout()
+    plt.show()
+
+def plot_top_action_types(df, action_col='ACTION_TYPE', top_n=10, palette='Set2', figsize=(12,6)):
+    """
+    Plots the top N action types as a count plot.
+
+    Parameters:
+    -----------
+    df : pd.DataFrame
+        DataFrame containing the shot data.
+    action_col : str
+        Column name for the action type (e.g., 'ACTION_TYPE').
+    top_n : int
+        Number of top action types to display.
+    palette : str
+        Seaborn color palette.
+    figsize : tuple
+        Figure size.
+    """
+    if action_col not in df.columns:
+        print(f"Column '{action_col}' not found in DataFrame.")
+        return
+    
+    # Top N Action Types
+    top_actions = df[action_col].value_counts().nlargest(top_n).index
+
+    plt.figure(figsize=figsize)
+    sns.countplot(x=action_col, data=df, palette=palette, order=top_actions)
+    
+    plt.title(f'Top {top_n} Action Types')
+    plt.xlabel(action_col)
+    plt.ylabel('Number of Shots')
+    plt.xticks(rotation=45)
+    plt.tight_layout()
+    plt.show()
+
+
+def plot_made_shots_per_team(df, team_col='TEAM_NAME', made_flag_col='SHOT_MADE_FLAG',
+                             palette='Set3', figsize=(14,6)):
+    """
+    Plots the number of made shots per team with team names on the bars.
+
+    Parameters:
+    -----------
+    df : pd.DataFrame
+        DataFrame containing shot data.
+    team_col : str
+        Column name for the team.
+    made_flag_col : str
+        Column name for the shot made flag (1 = made, 0 = missed).
+    palette : str
+        Seaborn color palette.
+    figsize : tuple
+        Figure size.
+    """
+    if team_col not in df.columns or made_flag_col not in df.columns:
+        print(f"Columns '{team_col}' or '{made_flag_col}' not found in DataFrame.")
+        return
+    
+    # Nur getroffene Würfe
+    made_shots = df[df[made_flag_col] == 1]
+    
+    # Anzahl pro Team
+    team_made = made_shots[team_col].value_counts()  # alle Teams
+    
+    plt.figure(figsize=figsize)
+    ax = sns.barplot(x=team_made.index, y=team_made.values, palette=palette)
+    
+    plt.title('Made Shots per Team')
+    plt.ylabel('Number of Made Shots')
+    
+    # Teamnamen senkrecht auf die Balken
+    for i, p in enumerate(ax.patches):
+        height = p.get_height()
+        ax.text(p.get_x() + p.get_width()/2., height/2, 
+                team_made.index[i], 
+                ha='center', va='center', rotation=90, fontsize=8, color='black')
+    
+    # x-Achse ausblenden
+    ax.set_xticks([])
+    
+    plt.tight_layout()
+    plt.show()
+
+
+def plot_shot_distance_by_type(df, shot_type_col='SHOT_TYPE', distance_col='SHOT_DISTANCE',
+                               palette='Set2', figsize=(10,5)):
+    """
+    Plots the distribution of shot distances by shot type as a boxplot.
+
+    Parameters:
+    -----------
+    df : pd.DataFrame
+        DataFrame containing the shot data.
+    shot_type_col : str
+        Column name for the shot type (e.g., 'SHOT_TYPE').
+    distance_col : str
+        Column name for shot distance (e.g., 'SHOT_DISTANCE').
+    palette : str
+        Seaborn color palette.
+    figsize : tuple
+        Figure size.
+    """
+    if shot_type_col not in df.columns or distance_col not in df.columns:
+        print(f"Columns '{shot_type_col}' or '{distance_col}' not found in DataFrame.")
+        return
+    
+    plt.figure(figsize=figsize)
+    sns.boxplot(x=shot_type_col, y=distance_col, data=df, palette=palette)
+    
+    plt.title('Shot Distance by Shot Type')
+    plt.ylabel('Distance (Feet)')
+    plt.xlabel('Shot Type')
+    plt.xticks(rotation=45)
+    plt.tight_layout()
+    plt.show()
+
+def plot_season_trends(df, season_col='SEASON', distance_col='SHOT_DISTANCE', shot_type_col='SHOT_TYPE',
+                       figsize=(12,5)):
+    """
+    Plots average shot distance and 3P share across seasons.
+
+    Parameters:
+    -----------
+    df : pd.DataFrame
+        DataFrame containing shot data.
+    season_col : str
+        Column name for season.
+    distance_col : str
+        Column name for shot distance.
+    shot_type_col : str
+        Column name for shot type (2PT/3PT).
+    figsize : tuple
+        Figure size.
+    """
+    needed_cols = {season_col, distance_col, shot_type_col}
+    if not needed_cols.issubset(df.columns):
+        print("Required columns missing – season trend skipped.")
+        return
+    
+    # Group by season
+    season_grp = df.dropna(subset=[distance_col]).groupby(season_col)
+    season_df = season_grp.agg(
+        avg_distance=(distance_col, 'mean'),
+        shots=(distance_col, 'size'),
+        threes=(shot_type_col, lambda x: (x=='3PT Field Goal').sum())
+    ).reset_index()
+    
+    season_df['three_share'] = season_df['threes'] / season_df['shots']
+    
+    # Plot
+    fig, ax1 = plt.subplots(figsize=figsize)
+    ax2 = ax1.twinx()
+    
+    ax1.plot(season_df[season_col], season_df['avg_distance'], marker='o', color='tab:blue', label='Average Distance')
+    ax2.plot(season_df[season_col], season_df['three_share'], marker='s', color='tab:red', label='3P Share Across Seasons')
+    
+    ax1.set_ylabel('Average Distance (Feet)')
+    ax2.set_ylabel('3P Share')
+    ax1.set_xlabel('Season')
+    ax1.set_title('Trend: Distance & 3P Share Across Seasons')
+    
+    # Gemeinsame Legende
+    lines = ax1.get_lines() + ax2.get_lines()
+    labels = [l.get_label() for l in lines]
+    ax1.legend(lines, labels, loc='upper left')
+    
+    plt.xticks(rotation=45)
+    plt.tight_layout()
+    plt.show()
+
+
 
 def calculate_ppp(df: pd.DataFrame, team: str, season: str, top_n: int = 10) -> pd.DataFrame:
     """

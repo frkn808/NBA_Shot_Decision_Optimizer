@@ -137,9 +137,6 @@ def preprocess_data(df: pd.DataFrame) -> pd.DataFrame:
     """
     df = df.copy()
 
-    # Standardize Season Column Name
-    if 'SEASON' in df.columns and 'SEASON_ID' not in df.columns:
-        df = df.rename(columns={'SEASON': 'SEASON_ID'})
 
     # Date Conversion
     if df['GAME_DATE'].dtype == 'object':
@@ -197,7 +194,7 @@ def calculate_player_season_fg(df: pd.DataFrame) -> pd.DataFrame:
     Logic: Uses expanding window with shift(1) to avoid data leakage.
     """
     # Group by Season AND Player (resets every season)
-    season_grouper = df.groupby(['SEASON_ID', 'PLAYER_ID'])
+    season_grouper = df.groupby(['SEASON', 'PLAYER_ID'])
 
     # Calculate previous makes and attempts
     season_makes = season_grouper['SHOT_MADE_FLAG'].transform(lambda x: x.shift(1).cumsum()).fillna(0)
@@ -230,7 +227,7 @@ def calculate_hot_hand(df: pd.DataFrame, window: int = 5) -> pd.DataFrame:
     """
     Calculates the number of shots made in the last N attempts (Hot Hand).
     """
-    hot_hand_grouper = df.groupby(['SEASON_ID', 'PLAYER_ID'])['SHOT_MADE_FLAG']
+    hot_hand_grouper = df.groupby(['SEASON', 'PLAYER_ID'])['SHOT_MADE_FLAG']
 
     df['LAST_5_SHOTS_MADE'] = hot_hand_grouper.transform(
         lambda x: x.shift(1).rolling(window=window, min_periods=1).sum()
@@ -278,7 +275,7 @@ def calculate_opponent_def_strength(df: pd.DataFrame, window: int = 500) -> pd.D
     Calculates how many shots (FG%) the opponent allows on average.
     Higher value = Weaker Defense.
     """
-    opp_grouper = df.groupby(['SEASON_ID', 'OPPONENT_TEAM'])['SHOT_MADE_FLAG']
+    opp_grouper = df.groupby(['SEASON', 'OPPONENT_TEAM'])['SHOT_MADE_FLAG']
     
     df['OPP_DEF_STRENGTH'] = opp_grouper.transform(
         lambda x: x.shift(1).rolling(window=window, min_periods=50).mean()

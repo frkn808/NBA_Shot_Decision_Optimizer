@@ -314,6 +314,14 @@ def merge_shot_clock(df: pd.DataFrame, shotclock_path: str) -> pd.DataFrame:
     df['GAME_EVENT_ID'] = df['GAME_EVENT_ID'].astype(int)
     df_clock['actionNumber'] = df_clock['actionNumber'].astype(int)
 
+    # Deduplicate shotclock data to prevent row explosion
+    before_dedup = len(df_clock)
+    df_clock = df_clock.drop_duplicates(subset=['gameId_KEY', 'actionNumber'], keep='first')
+    after_dedup = len(df_clock)
+
+    if before_dedup > after_dedup:
+        print(f"Removed {before_dedup - after_dedup} duplicate rows from shotclock data to prevent row explosion.")
+
     # Perform Merge
     df = df.merge(
         df_clock,

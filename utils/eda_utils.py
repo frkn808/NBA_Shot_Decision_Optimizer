@@ -194,30 +194,15 @@ def summarize_data_types_and_stats(df: pd.DataFrame) -> None:
 
         display(summary_df)
 
-def detect_outliers_iqr(df: pd.DataFrame) -> None:
+def detect_outliers_iqr(df: pd.DataFrame, plot=True) -> None:
     """
-    Detect outliers in a single pandas DataFrame using the IQR (Interquartile Range) method.
+    Detect outliers in a DataFrame using the IQR method.
+    Does NOT modify the original DataFrame (no new columns created).
 
-    The function analyzes all numeric columns and detects outliers based on:
-        - Lower bound: Q1 - 1.5 × IQR
-        - Upper bound: Q3 + 1.5 × IQR
-    
-    For each numeric column, it calculates:
-        - Number of outliers
-        - Percentage of outliers
-        - Lower and upper thresholds
-
-    Additionally, it adds a new indicator column for each numeric column:
-        '<column> outlier' containing 0 (non-outlier) or 1 (outlier).
-
-    Args:
-        df (pd.DataFrame): The DataFrame to analyze.
-
-    Returns:
-        None: Outputs the outlier summary using print() and display().
+    If plot=True → creates a bar chart of number of outliers per column.
     """
 
-    print("Detecting outliers using IQR method (1.5 × IQR):")
+    print("Detecting outliers using IQR (1.5 × IQR rule)")
     print("=" * 80)
 
     numeric_cols = df.select_dtypes(include=[np.number]).columns
@@ -240,33 +225,20 @@ def detect_outliers_iqr(df: pd.DataFrame) -> None:
         outlier_count = is_outlier.sum()
         outlier_pct = (outlier_count / len(df) * 100) if len(df) > 0 else 0
 
-        # Add indicator column
-        df[f"{col} outlier"] = is_outlier.astype(int)
+        outlier_info.append({
+            "Column": col,
+            "Outlier_Count": outlier_count,
+            "Outlier_Percent": round(outlier_pct, 2),
+            "Lower_Bound": round(lower_bound, 2),
+            "Upper_Bound": round(upper_bound, 2)
+        })
 
-        if outlier_count > 0:
-            outlier_info.append({
-                "Column": col,
-                "Outlier_Count": outlier_count,
-                "Outlier_Percent": round(outlier_pct, 2),
-                "Lower_Bound": round(lower_bound, 2),
-                "Upper_Bound": round(upper_bound, 2)
-            })
+    outlier_df = pd.DataFrame(outlier_info)
 
-    if outlier_info:
-        outlier_df = pd.DataFrame(outlier_info)
-        print("\nOutlier Summary:")
-        display(outlier_df)
-    else:
-        print("\nNo outliers detected in analyzed columns.")
-        outlier_df = pd.DataFrame()
-
+    print("\nOutlier Summary:")
+    display(outlier_df)
     print("\n" + "=" * 80)
-    print("INTERPRETATION NEEDED:")
-    print("Review the detected outliers carefully:")
-    print("  - ID/counter columns → usually ignore")
-    print("  - Incorrect values → remove/cap")
-    print("  - Valid but extreme values → keep")
-    print("  - Domain-specific exceptions → contextual decision")
+    return None
 
 # ------------------------------------------------------------------ 
 

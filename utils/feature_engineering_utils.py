@@ -3,7 +3,7 @@ import pandas as pd
 import numpy as np
 import plotly.graph_objects as go
 from nba_api.stats.static import teams
-from .eda_utils import add_nba_court
+from eda_utils import add_nba_court
 
 # ==========================================
 # SHOT CLOCK CALCULATION FROM PBP

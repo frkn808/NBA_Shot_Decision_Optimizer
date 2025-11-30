@@ -286,6 +286,122 @@ def calculate_opponent_def_strength(df: pd.DataFrame, window: int = 500) -> pd.D
     return df
 
 # ==========================================
+# PLAYER INFO MERGE
+# ==========================================
+
+def add_player_height(df: pd.DataFrame, player_info_path: str = '../data/raw/nba_raw_player_data.csv') -> pd.DataFrame:
+    """
+    Merges only the player height into the main dataframe.
+    Converts Height from 'ft-in' string to centimeters (Integer).
+
+    Args:
+        df (pd.DataFrame): Main dataframe containing 'PLAYER_ID'.
+        player_info_path (str): Path to the player info CSV file.
+
+    Returns:
+        pd.DataFrame: DataFrame with 'PLAYER_HEIGHT_CM' added.
+    """
+    if not os.path.exists(player_info_path):
+        print(f"Warning: Player info file not found at {player_info_path}. Skipping height merge.")
+        return df
+
+    print(f"Loading player height info from: {player_info_path} ...")
+
+    try:
+        # Load only necessary columns
+        df_info = pd.read_csv(player_info_path, usecols=['PLAYER_ID', 'HEIGHT'])
+    except ValueError as e:
+        print(f"Error loading columns for height: {e}. Check CSV format.")
+        return df
+
+    # --- Height Conversion (Vectorized) ---
+    # Split '6-6' into two columns
+    height_split = df_info['HEIGHT'].astype(str).str.split('-', expand=True)
+
+    # Convert to numeric, coerce errors to NaN
+    feet = pd.to_numeric(height_split[0], errors='coerce')
+    inches = pd.to_numeric(height_split[1], errors='coerce')
+
+    # Calculate CM: ((Feet * 12) + Inches) * 2.54
+    # Round to nearest whole number and convert to Nullable Integer (Int64)
+    df_info['PLAYER_HEIGHT_CM'] = (((feet * 12) + inches) * 2.54).round(0).astype('Int64')
+
+    # Drop the original string HEIGHT column
+    df_info = df_info[['PLAYER_ID', 'PLAYER_HEIGHT_CM']]
+
+    # Deduplicate based on PLAYER_ID
+    if not df_info['PLAYER_ID'].is_unique:
+        df_info = df_info.drop_duplicates(subset=['PLAYER_ID'])
+
+    print("Merging Player Height...")
+    
+    # Ensure ID types match
+    if df['PLAYER_ID'].dtype != df_info['PLAYER_ID'].dtype:
+        try:
+            df_info['PLAYER_ID'] = df_info['PLAYER_ID'].astype(df['PLAYER_ID'].dtype)
+        except:
+            pass
+
+    # Merge
+    df = df.merge(df_info, on='PLAYER_ID', how='left')
+    
+    # Validation
+    match_rate = df['PLAYER_HEIGHT_CM'].notna().mean()
+    print(f"Player Height added. Match Rate: {match_rate:.1%}")
+
+    return df
+
+
+def add_player_position(df: pd.DataFrame, player_info_path: str = '../data/raw/nba_raw_player_data.csv') -> pd.DataFrame:
+    """
+    Merges only the player position into the main dataframe.
+
+    Args:
+        df (pd.DataFrame): Main dataframe containing 'PLAYER_ID'.
+        player_info_path (str): Path to the player info CSV file.
+
+    Returns:
+        pd.DataFrame: DataFrame with 'PLAYER_POSITION' added.
+    """
+    if not os.path.exists(player_info_path):
+        print(f"Warning: Player info file not found at {player_info_path}. Skipping position merge.")
+        return df
+
+    print(f"Loading player position info from: {player_info_path} ...")
+
+    try:
+        # Load only necessary columns
+        df_info = pd.read_csv(player_info_path, usecols=['PLAYER_ID', 'POSITION'])
+    except ValueError as e:
+        print(f"Error loading columns for position: {e}. Check CSV format.")
+        return df
+
+    # Rename to match desired output
+    df_info = df_info.rename(columns={'POSITION': 'PLAYER_POSITION'})
+
+    # Deduplicate based on PLAYER_ID
+    if not df_info['PLAYER_ID'].is_unique:
+        df_info = df_info.drop_duplicates(subset=['PLAYER_ID'])
+
+    print("Merging Player Position...")
+    
+    # Ensure ID types match
+    if df['PLAYER_ID'].dtype != df_info['PLAYER_ID'].dtype:
+        try:
+            df_info['PLAYER_ID'] = df_info['PLAYER_ID'].astype(df['PLAYER_ID'].dtype)
+        except:
+            pass
+
+    # Merge
+    df = df.merge(df_info, on='PLAYER_ID', how='left')
+    
+    # Validation
+    match_rate = df['PLAYER_POSITION'].notna().mean()
+    print(f"Player Position added. Match Rate: {match_rate:.1%}")
+
+    return df
+
+# ==========================================
 # EXTERNAL MERGE
 # ==========================================
 

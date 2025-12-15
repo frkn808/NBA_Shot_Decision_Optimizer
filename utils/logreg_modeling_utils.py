@@ -285,18 +285,53 @@ def evaluate_game_totals(df: pd.DataFrame) -> None:
 
 def evaluate_calibration(df: pd.DataFrame, n_bins: int = 10) -> None:
     """
-    Plots the Calibration Curve (Reliability Diagram) for All Shots, 
-    and separately for 2-Pointers and 3-Pointers.
-    Checks if predicted probabilities match actual shooting percentages.
+    Plots the Calibration Curve (Reliability Diagram) combined with a distribution histogram.
+
+    This visualization serves two purposes:
+    1. **Reliability (Lines):** Checks if the predicted probabilities match reality.
+       (e.g., if the model predicts 70%, do ~70% of those shots actually go in?)
+       Curves are plotted separately for All Shots, 2-Pointers, and 3-Pointers to detect bias.
+    2. **Distribution (Histogram):** Shows the volume of shots in each probability bin.
+       This helps to determine if a point on the curve is statistically significant
+       (high volume) or just noise (low volume).
+
+    Args:
+        df (pd.DataFrame): Dataframe containing 'PROBABILITY_MAKE', 'SHOT_MADE_FLAG',
+                           and 'SHOT_VALUE'.
+        n_bins (int): Number of bins to divide the probability range (0-1) into.
+                      Default is 10 (bins of 10% width).
+
+    Returns:
+        None: Displays the plot and prints a summary table of bin statistics.
     """
     print("\n" + "="*50)
     print(f"CALIBRATION EVALUATION ({n_bins} Bins)")
     print("="*50)
     
-    plt.figure(figsize=(10, 8))
+    # Setup Plot with two y-axes
+    fig, ax1 = plt.subplots(figsize=(12, 8))
     
+    # --- 1. HISTOGRAM (Distribution of Predictions) ---
+    # We put this on ax2 (secondary y-axis) so it stays in the background
+    ax2 = ax1.twinx()
+    
+    # Plot histogram of all predicted probabilities
+    ax2.hist(
+        df['PROBABILITY_MAKE'], 
+        range=(0, 1), 
+        bins=n_bins, 
+        color='gray', 
+        alpha=0.15, # Very transparent
+        edgecolor='gray',
+        label='Shot Count Distribution'
+    )
+    ax2.set_ylabel('Number of Shots (Count)', color='gray')
+    ax2.tick_params(axis='y', labelcolor='gray')
+    ax2.grid(False) # Turn off grid for histogram to keep it clean
+
+    # --- 2. CALIBRATION CURVES ---
     # Plot Perfect Line
-    plt.plot([0, 1], [0, 1], linestyle='--', color='gray', label='Perfectly Calibrated')
+    ax1.plot([0, 1], [0, 1], linestyle='--', color='gray', label='Perfectly Calibrated')
     
     # Helper to plot one curve
     def plot_curve(subset_df, label, color):
@@ -305,29 +340,38 @@ def evaluate_calibration(df: pd.DataFrame, n_bins: int = 10) -> None:
         y_true = subset_df['SHOT_MADE_FLAG']
         y_prob = subset_df['PROBABILITY_MAKE']
         
+        # Calculate curve points
         prob_true, prob_pred = calibration_curve(y_true, y_prob, n_bins=n_bins, strategy='uniform')
         brier = brier_score_loss(y_true, y_prob)
         
-        plt.plot(prob_pred, prob_true, marker='o', linewidth=2, label=f'{label} (Brier: {brier:.4f})', color=color)
+        ax1.plot(prob_pred, prob_true, marker='o', linewidth=2, label=f'{label} (Brier: {brier:.4f})', color=color)
 
-    # 1. Curve: All Shots
+    # Plot Curves
     plot_curve(df, "All Shots", "black")
+    plot_curve(df[df['SHOT_VALUE'] == 2], "2-Pointers", "blue")
+    plot_curve(df[df['SHOT_VALUE'] == 3], "3-Pointers", "green")
     
-    # 2. Curve: 2-Pointers
-    df_2pt = df[df['SHOT_VALUE'] == 2]
-    plot_curve(df_2pt, "2-Pointers Only", "blue")
-    
-    # 3. Curve: 3-Pointers
-    df_3pt = df[df['SHOT_VALUE'] == 3]
-    plot_curve(df_3pt, "3-Pointers Only", "green")
-    
-    plt.title('Reliability Diagram (Calibration Curve)')
-    plt.xlabel('Mean Predicted Probability')
-    plt.ylabel('Fraction of Positives (Actual FG%)')
-    plt.legend(loc='lower right')
-    plt.grid(True, linestyle='--', alpha=0.5)
+    # Styling ax1
+    ax1.set_xlabel('Mean Predicted Probability')
+    ax1.set_ylabel('Fraction of Positives (Actual FG%)')
+    ax1.set_title('Reliability Diagram & Probability Distribution')
+    ax1.legend(loc='upper left')
+    ax1.grid(True, linestyle='--', alpha=0.5)
     
     plt.show()
     
-    print("Probability Distribution Summary:")
-    print(df['PROBABILITY_MAKE'].describe())
+    # --- 3. PRINT DATA TABLE ---
+    print("\n--- Detailed Bin Statistics (All Shots) ---")
+    
+    # Create bins
+    bins = np.linspace(0, 1, n_bins + 1)
+    df['prob_bin'] = pd.cut(df['PROBABILITY_MAKE'], bins=bins, include_lowest=True)
+    
+    # Group by bin
+    bin_stats = df.groupby('prob_bin', observed=False).agg(
+        Count=('SHOT_MADE_FLAG', 'count'),
+        Avg_Pred_Prob=('PROBABILITY_MAKE', 'mean'),
+        Actual_FG_Pct=('SHOT_MADE_FLAG', 'mean')
+    )
+    
+    print(bin_stats)

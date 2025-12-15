@@ -10,7 +10,7 @@ from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from sklearn.impute import SimpleImputer
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
-from sklearn.metrics import accuracy_score, roc_auc_score, classification_report, r2_score, mean_absolute_error, brier_score_loss
+from sklearn.metrics import accuracy_score, roc_auc_score, classification_report, r2_score, mean_absolute_error, brier_score_loss, mean_squared_error
 from sklearn.calibration import calibration_curve
 
 # ==========================================
@@ -44,9 +44,9 @@ def clean_data_for_training(df: pd.DataFrame) -> pd.DataFrame:
         'LOC_X', 'LOC_Y',
         
         # --- DATA LEAKAGE & NOISE ---
-        'EVENT_TYPE',          # <--- DAS WAR DER FEHLER (Made/Missed Text)
-        'SHOT_ATTEMPTED_FLAG', # <--- Immer 1, bringt nichts
-        'SHOT_TYPE',           # Redundant mit SHOT_VALUE
+        'EVENT_TYPE',
+        'SHOT_ATTEMPTED_FLAG',
+        'SHOT_TYPE',
         
         # Helper Columns from Feature Engineering (if they exist)
         'SEASON_MAKES', 
@@ -255,10 +255,12 @@ def evaluate_game_totals(df: pd.DataFrame) -> None:
     
     # Metrics
     mae = mean_absolute_error(game_stats['Actual_Score'], game_stats['Predicted_Score'])
+    mse = mean_squared_error(game_stats['Actual_Score'], game_stats['Predicted_Score'])
     r2 = r2_score(game_stats['Actual_Score'], game_stats['Predicted_Score'])
     
     print(f"Games Evaluated: {len(game_stats)}")
     print(f"Mean Absolute Error (MAE): {mae:.2f} points per game")
+    print(f"Mean Squared Error (MSE):  {mse:.2f} points per game")
     print(f"R2 Score (Correlation):    {r2:.4f}")
     
     # Visualization
@@ -275,8 +277,8 @@ def evaluate_game_totals(df: pd.DataFrame) -> None:
     min_val = min(game_stats['Predicted_Score'].min(), game_stats['Actual_Score'].min())
     max_val = max(game_stats['Predicted_Score'].max(), game_stats['Actual_Score'].max())
     plt.plot([min_val, max_val], [min_val, max_val], 'r--', label='Perfect Prediction', linewidth=2)
-    
-    plt.title(f'Game Validation: Predicted (xPts) vs Actual Score\nMAE: {mae:.2f} pts | R2: {r2:.3f}')
+
+    plt.title(f'Game Validation: Predicted (xPts) vs Actual Score\nMSE: {mse:.2f} pts | R2: {r2:.3f}')
     plt.xlabel('Sum of xPts (Model)')
     plt.ylabel('Actual Score (Real)')
     plt.legend()
@@ -375,3 +377,75 @@ def evaluate_calibration(df: pd.DataFrame, n_bins: int = 10) -> None:
     )
     
     print(bin_stats)
+
+
+def evaluate_probability_distribution(df: pd.DataFrame, 
+                                      feature_col: str = 'CUSTOM_SHOT_ZONE', 
+                                      prob_col: str = 'PROBABILITY_MAKE', 
+                                      figsize: tuple = (14, 8)) -> None:
+    """
+    Plots a boxplot showing the distribution (spread) of predicted probabilities 
+    grouped by a specific feature. This helps visualize model confidence and 
+    variance across different categories (e.g., Shot Zones).
+
+    The categories are automatically sorted by their median predicted probability 
+    (highest to lowest) for better readability.
+
+    Args:
+        df (pd.DataFrame): The dataframe containing the evaluation data. 
+                           Must contain `feature_col` and `prob_col`.
+        feature_col (str): The categorical column to group by 
+                           (e.g., 'CUSTOM_SHOT_ZONE', 'ACTION_TYPE').
+        prob_col (str): The column name containing the predicted probabilities 
+                        (default: 'PROBABILITY_MAKE').
+        figsize (tuple): The size of the figure (width, height).
+
+    Returns:
+        None: Displays the plot.
+    """
+    import matplotlib.pyplot as plt
+    import seaborn as sns
+
+    # 1. Validation
+    if feature_col not in df.columns or prob_col not in df.columns:
+        print(f"Error: Columns '{feature_col}' or '{prob_col}' not found in DataFrame.")
+        return
+
+    print(f"\n" + "="*50)
+    print(f"PROBABILITY DISTRIBUTION BY {feature_col}")
+    print("="*50)
+
+    # 2. Sort categories by Median Probability (High -> Low)
+    # This makes the plot much easier to read than random alphabetical order
+    try:
+        order = df.groupby(feature_col)[prob_col].median().sort_values(ascending=False).index
+    except Exception as e:
+        print(f"Error sorting categories: {e}")
+        return
+
+    # 3. Plotting
+    plt.figure(figsize=figsize)
+    
+    # Create Boxplot
+    sns.boxplot(
+        data=df,
+        x=feature_col,
+        y=prob_col,
+        order=order,
+        palette='viridis', # Good contrast color map
+        showfliers=True    # Show outliers (dots) to see extreme predictions
+    )
+
+    # 4. Styling
+    plt.title(f"Spread of Predicted Probabilities by {feature_col}", fontsize=16, fontweight='bold')
+    plt.xlabel(feature_col, fontsize=12)
+    plt.ylabel(f"Predicted Probability ({prob_col})", fontsize=12)
+    
+    # Rotate x-labels if there are many categories to prevent overlap
+    plt.xticks(rotation=45, ha='right')
+    
+    # Add grid for easier reading of probability levels
+    plt.grid(True, axis='y', linestyle='--', alpha=0.5)
+    
+    plt.tight_layout()
+    plt.show()

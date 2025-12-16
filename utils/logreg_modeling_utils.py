@@ -10,7 +10,7 @@ from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from sklearn.impute import SimpleImputer
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
-from sklearn.metrics import accuracy_score, roc_auc_score, classification_report, r2_score, mean_absolute_error, brier_score_loss, mean_squared_error
+from sklearn.metrics import accuracy_score, roc_auc_score, log_loss, classification_report, r2_score, mean_absolute_error, brier_score_loss, mean_squared_error
 from sklearn.calibration import calibration_curve
 
 # ==========================================
@@ -95,7 +95,7 @@ def split_data_by_season(df: pd.DataFrame, split_season: str, target_col: str = 
         X_train, y_train, X_test, y_test
     """
     # Ensure chronological order
-    df = df.sort_values(by=['GAME_DATE']).reset_index(drop=True)
+    df = df.sort_values(by=['GAME_DATE'])
     
     print(f"Splitting data. Split Season: {split_season}")
     
@@ -180,6 +180,49 @@ def build_logistic_pipeline(numeric_features: list, categorical_features: list):
     
     return model
 
+from sklearn.model_selection import GridSearchCV
+
+def train_with_grid_search(model_pipeline, X_train, y_train):
+    """
+    Trains the model using GridSearchCV to find the optimal hyperparameters.
+    It uses Cross-Validation (CV) to ensure the model is robust.
+    
+    Args:
+        model_pipeline: The untrained Scikit-Learn pipeline.
+        X_train, y_train: Training data.
+        
+    Returns:
+        The best trained model found by the search.
+    """
+    # 1. Define the "Grid" of parameters to test
+    # 'classifier__C' targets the 'C' parameter of the LogisticRegression step.
+    # C = Inverse of regularization strength (Smaller = stronger regularization/simplification).
+    param_grid = {
+        'classifier__C': [0.01, 0.1, 1, 10, 100] 
+    }
+
+    # 2. Setup Grid Search
+    # cv=3: Splits data into 3 parts. Trains on 4, validates on 1. Repeats 3 times.
+    # scoring='neg_log_loss': The metric to optimize. Log Loss is best for probabilities (xPts).
+    print("Starting Grid Search with 3-Fold Cross-Validation...")
+    grid_search = GridSearchCV(
+        model_pipeline,
+        param_grid,
+        cv=3,
+        scoring='neg_log_loss', 
+        n_jobs=-1,
+        verbose=1
+    )
+
+    # 3. Train (Fit)
+    grid_search.fit(X_train, y_train)
+
+    # 4. Results
+    print(f"\nBest Parameter (C): {grid_search.best_params_['classifier__C']}")
+    print(f"Best CV Log Loss:   {-grid_search.best_score_:.4f}")
+    
+    return grid_search.best_estimator_
+
 # ==========================================
 # 3. EVALUATION & xPts
 # ==========================================
@@ -225,7 +268,9 @@ def evaluate_model_metrics(model, X_test, y_test):
     # Metrics
     acc = accuracy_score(y_test, y_pred)
     auc = roc_auc_score(y_test, y_prob)
+    logloss = log_loss(y_test, y_prob)
     
+    print(f"Log Loss: {logloss:.4f}")
     print(f"Accuracy: {acc:.4f}")
     print(f"ROC-AUC:  {auc:.4f}")
     print("\nClassification Report:")

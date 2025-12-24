@@ -79,8 +79,14 @@ def calculate_shot_clock_from_pbp(input_file: str, output_file: str = None) -> p
     shotclock_calc = shotclock_calc.clip(lower=0.0, upper=24.0) 
 
     # Round to 1 decimal to keep sub-second precision without excessive float noise.
-    shotclock_calc = shotclock_calc.round(1)
 
+    # Handle edge case: If calculated shot clock exceeds quarter remaining time
+    mask_end_of_quarter = shotclock_calc > df_active['quarter_remaining']
+    # For these cases, set shot clock to the quarter remaining time
+    shotclock_calc.loc[mask_end_of_quarter] = df_active.loc[mask_end_of_quarter, 'quarter_remaining']
+
+    shotclock_calc = shotclock_calc.round(1)
+    
     df_active['shotclock_remaining'] = shotclock_calc
 
     # 7. Merge data back into the main DataFrame (only for Made/Missed Shots)

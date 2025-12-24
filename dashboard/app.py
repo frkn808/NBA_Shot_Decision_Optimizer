@@ -1,3 +1,8 @@
+"""
+A Streamlit Dashboard for NBA Teams to Analyze Their Game Logs,
+Incorporating Home/Away Logic and Enhanced UI Elements.
+""" 
+
 import streamlit as st
 import streamlit_authenticator as stauth
 import bcrypt

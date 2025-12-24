@@ -278,57 +278,70 @@ def evaluate_model_metrics(model, X_test, y_test):
     
     return y_prob
 
-def evaluate_game_totals(df: pd.DataFrame) -> None:
+def evaluate_game_totals(df: pd.DataFrame) -> pd.DataFrame:
     """
     Aggregates xPts and Actual Points per Game to evaluate 'Macro' performance.
     Plots Predicted Score vs Actual Score.
+    
+    Returns:
+        pd.DataFrame: Game-level statistics for further analysis.
     """
-    print("\n" + "="*50)
+    print("\n" + "="*60)
     print("GAME-LEVEL EVALUATION (Sum of xPts)")
-    print("="*50)
+    print("="*60)
     
     required_cols = ['GAME_ID', 'TEAM_ABBREVIATION', 'xPts', 'ACTUAL_POINTS']
     if not all(c in df.columns for c in required_cols):
         print(f"Error: Missing columns for game aggregation. Need: {required_cols}")
-        return
+        return None
 
-    # Aggregation per Game per Team
     game_stats = df.groupby(['GAME_ID', 'TEAM_ABBREVIATION']).agg(
         Predicted_Score=('xPts', 'sum'),
-        Actual_Score=('ACTUAL_POINTS', 'sum')
+        Actual_Score=('ACTUAL_POINTS', 'sum'),
+        Shot_Count=('xPts', 'count')
     ).reset_index()
     
-    # Metrics
     mae = mean_absolute_error(game_stats['Actual_Score'], game_stats['Predicted_Score'])
-    mse = mean_squared_error(game_stats['Actual_Score'], game_stats['Predicted_Score'])
+    mse = np.mean((game_stats['Actual_Score'] - game_stats['Predicted_Score']) ** 2)
     r2 = r2_score(game_stats['Actual_Score'], game_stats['Predicted_Score'])
     
-    print(f"Games Evaluated: {len(game_stats)}")
+    print(f"Games Evaluated: {len(game_stats):,}")
     print(f"Mean Absolute Error (MAE): {mae:.2f} points per game")
     print(f"Mean Squared Error (MSE):  {mse:.2f} points per game")
-    print(f"R2 Score (Correlation):    {r2:.4f}")
+    print(f"R² Score (Correlation):    {r2:.4f}")
     
-    # Visualization
-    plt.figure(figsize=(10, 6))
-    sns.scatterplot(
-        data=game_stats, 
-        x='Predicted_Score', 
-        y='Actual_Score', 
-        alpha=0.6, 
-        edgecolor=None
+    fig, ax = plt.subplots(figsize=(10, 6))
+    
+    scatter = ax.scatter(
+        game_stats['Predicted_Score'], 
+        game_stats['Actual_Score'],
+        c=game_stats['Shot_Count'],
+        cmap='viridis',
+        alpha=0.6,
+        s=50,
+        edgecolors='black',
+        linewidth=0.5
     )
     
-    # Perfect Line (x=y)
     min_val = min(game_stats['Predicted_Score'].min(), game_stats['Actual_Score'].min())
     max_val = max(game_stats['Predicted_Score'].max(), game_stats['Actual_Score'].max())
-    plt.plot([min_val, max_val], [min_val, max_val], 'r--', label='Perfect Prediction', linewidth=2)
-
-    plt.title(f'Game Validation: Predicted (xPts) vs Actual Score\nMSE: {mse:.2f} pts | R2: {r2:.3f}')
-    plt.xlabel('Sum of xPts (Model)')
-    plt.ylabel('Actual Score (Real)')
-    plt.legend()
-    plt.grid(True, linestyle='--', alpha=0.5)
+    ax.plot([min_val, max_val], [min_val, max_val], 'r--', 
+            label='Perfect Prediction', linewidth=2, alpha=0.8)
+    
+    ax.set_title(f'Game Validation: Predicted (xPts) vs Actual Score\n'
+                 f'MAE: {mae:.2f} pts | MSE: {mse:.2f} pts | R²: {r2:.3f}', fontsize=14, fontweight='bold')
+    ax.set_xlabel('Sum of xPts (Model Prediction)', fontsize=12)
+    ax.set_ylabel('Actual Score (Real Game Result)', fontsize=12)
+    ax.legend(fontsize=10)
+    ax.grid(True, linestyle='--', alpha=0.3)
+    
+    cbar = plt.colorbar(scatter, ax=ax)
+    cbar.set_label('Shot Count', fontsize=10)
+    
+    plt.tight_layout()
     plt.show()
+    
+    return game_stats
 
 def evaluate_calibration(df: pd.DataFrame, n_bins: int = 10) -> None:
     """

@@ -12,6 +12,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 import xgboost as xgb
+import shap
 
 # Scikit-Learn Imports
 from sklearn.model_selection import train_test_split, RandomizedSearchCV
@@ -22,7 +23,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.metrics import (
     accuracy_score, roc_auc_score, classification_report, 
     r2_score, mean_absolute_error, brier_score_loss,
-    roc_curve, precision_recall_curve, average_precision_score
+    roc_curve, precision_recall_curve, average_precision_score, log_loss
 )
 from sklearn.calibration import calibration_curve
 
@@ -44,6 +45,7 @@ def clean_data_for_training(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     
     # List of columns to drop (Metadata & Redundant info)
+    # Note: We keep 'SEASON' and 'GAME_DATE' for the splitting function later.
     drop_cols = [
         # Metadata / IDs
         'GRID_TYPE', 'GAME_ID', 'GAME_EVENT_ID', 'PLAYER_ID', 'PLAYER_NAME', 
@@ -71,6 +73,7 @@ def clean_data_for_training(df: pd.DataFrame) -> pd.DataFrame:
     df_cleaned = df.drop(columns=cols_to_drop)
     
     return df_cleaned
+
 
 
 def get_feature_lists(df: pd.DataFrame):
@@ -113,7 +116,7 @@ def split_data_by_season(df: pd.DataFrame, split_season: str,
         If validation_season provided: X_train, y_train, X_val, y_val, X_test, y_test
     """
     # Ensure chronological order
-    df = df.sort_values(by=['GAME_DATE']).reset_index(drop=True)
+    df = df.sort_values(by=['GAME_DATE'])
     
     print(f"Splitting data. Test Season: {split_season}")
     
@@ -211,7 +214,7 @@ def build_xgboost_pipeline(numeric_features: list, categorical_features: list,
         'early_stopping_rounds': 50,  # Early stopping patience
         'use_label_encoder': False,
         'random_state': 42,
-        'n_jobs': -1
+        'n_jobs': 1
     }
     
     if xgb_params:
@@ -285,6 +288,69 @@ def fit_pipeline_with_early_stopping(pipeline, X_train, y_train, X_val=None, y_v
         print(f"Training completed with {pipeline.named_steps['classifier'].n_estimators} estimators")
     
     return pipeline
+
+def plot_hyperparameter_optimization_results(random_search):
+    """
+    Plots a scatter plot of the hyperparameter search results (Learning Rate vs Max Depth).
+    Uses Seaborn, which is robust to small sample sizes.
+    """
+
+    results_df = pd.DataFrame(random_search.cv_results_)
+    
+    # Define parameters to plot
+    param_x = 'param_classifier__learning_rate'
+    param_y = 'param_classifier__max_depth'
+    score_col = 'mean_test_score'
+    
+    # Check if these specific params exist
+    if param_x not in results_df.columns or param_y not in results_df.columns:
+        print(f"Skipping plot: Desired parameters ({param_x}, {param_y}) not found in search results.")
+        return
+        
+    try:
+        # Prepare data for plotting
+        plot_df = results_df[[param_x, param_y, score_col]].copy()
+        plot_df[param_x] = plot_df[param_x].astype(float)
+        plot_df[param_y] = plot_df[param_y].astype(float)
+        plot_df[score_col] = plot_df[score_col].astype(float)
+        
+        fig, ax = plt.subplots(figsize=(10, 6))
+        
+        # Scatter plot: Color and Size by Score
+        sns.scatterplot(
+            data=plot_df,
+            x=param_x,
+            y=param_y,
+            size=score_col,
+            hue=score_col,
+            palette='viridis',
+            sizes=(50, 200),
+            alpha=0.8,
+            ax=ax
+        )
+        
+        # Mark best model
+        best_idx = plot_df[score_col].idxmax()
+        best_x = plot_df.loc[best_idx, param_x]
+        best_y = plot_df.loc[best_idx, param_y]
+        best_score = plot_df.loc[best_idx, score_col]
+        
+        ax.scatter(best_x, best_y, c='red', s=300, marker='*', 
+                   label=f'Best (AUC={best_score:.4f})', zorder=10)
+        
+        ax.set_xlabel('Learning Rate', fontsize=12)
+        ax.set_ylabel('Max Depth', fontsize=12)
+        ax.set_title('Hyperparameter Search Landscape', fontsize=14, fontweight='bold')
+        ax.legend(loc='upper right', bbox_to_anchor=(1.25, 1))
+        ax.grid(True, linestyle='--', alpha=0.3)
+        
+        plt.tight_layout()
+        plt.show()
+        
+    except Exception as e:
+        print(f"Could not generate plot: {e}")
+
+def tune_xgboost_hyperparameters(pipeline, X_train, y_train, n_iter=20, cv=3, scoring='roc_auc'):
     """
     Performs randomized search for hyperparameter tuning.
     
@@ -294,7 +360,7 @@ def fit_pipeline_with_early_stopping(pipeline, X_train, y_train, X_val=None, y_v
         y_train: Training labels.
         n_iter: Number of parameter settings sampled.
         cv: Number of cross-validation folds.
-        scoring: Metric to optimize.
+        scoring: Metric to optimize. Common options: 'roc_auc' (discrimination), 'neg_log_loss' (probability accuracy).
     
     Returns:
         Best estimator from the search.
@@ -307,7 +373,8 @@ def fit_pipeline_with_early_stopping(pipeline, X_train, y_train, X_val=None, y_v
         'classifier__colsample_bytree': [0.7, 0.8, 0.9],
         'classifier__gamma': [0, 0.1, 0.2],
         'classifier__reg_alpha': [0, 0.1, 0.5],
-        'classifier__reg_lambda': [0.5, 1.0, 2.0]
+        'classifier__reg_lambda': [0.5, 1.0, 2.0],
+        'classifier__early_stopping_rounds': [None]
     }
     
     print(f"\nStarting RandomizedSearchCV with {n_iter} iterations and {cv}-fold CV...")
@@ -330,6 +397,9 @@ def fit_pipeline_with_early_stopping(pipeline, X_train, y_train, X_val=None, y_v
     for param, value in random_search.best_params_.items():
         print(f"  {param}: {value}")
     
+    # Visualize results
+    # plot_hyperparameter_optimization_results(random_search)
+    
     return random_search.best_estimator_
 
 
@@ -337,8 +407,7 @@ def fit_pipeline_with_early_stopping(pipeline, X_train, y_train, X_val=None, y_v
 # 3. EVALUATION & xPts
 # ==========================================
 
-def calculate_xpts(df: pd.DataFrame, prob_col: str = 'PROBABILITY_MAKE', 
-                   value_col: str = 'SHOT_VALUE') -> pd.DataFrame:
+def calculate_xpts(df: pd.DataFrame, prob_col: str = 'PROBABILITY_MAKE', value_col: str = 'SHOT_VALUE') -> pd.DataFrame:
     """
     Calculates Expected Points (xPts) and Actual Points for each shot.
     
@@ -355,35 +424,43 @@ def calculate_xpts(df: pd.DataFrame, prob_col: str = 'PROBABILITY_MAKE',
     if prob_col not in df.columns or value_col not in df.columns:
         raise KeyError(f"Columns {prob_col} or {value_col} missing in DataFrame.")
 
+    # xPts = Probability * Shot Value
     df['xPts'] = df[prob_col] * df[value_col]
+    
+    # Actual Points = Make (0/1) * Shot Value
     df['ACTUAL_POINTS'] = df['SHOT_MADE_FLAG'] * df[value_col]
     
     return df
 
 
-def evaluate_model_metrics(model, X_test, y_test, set_name="Test"):
+
+
+def evaluate_model_metrics(model, X_test, y_test):
     """
     Standard ML Evaluation: Accuracy, ROC-AUC, Classification Report.
-    Returns probabilities and predictions for further analysis.
+    Returns probabilities for further analysis.
     """
-    print("\n" + "="*60)
-    print(f"STANDARD MODEL METRICS ({set_name} Set)")
-    print("="*60)
+    print("\n" + "="*50)
+    print("STANDARD MODEL METRICS")
+    print("="*50)
     
+    # Predict
     y_pred = model.predict(X_test)
-    y_prob = model.predict_proba(X_test)[:, 1]
+    y_prob = model.predict_proba(X_test)[:, 1] # Probability of Class 1 (Make)
     
+    # Metrics
     acc = accuracy_score(y_test, y_pred)
     auc = roc_auc_score(y_test, y_prob)
-    brier = brier_score_loss(y_test, y_prob)
+    logloss = log_loss(y_test, y_prob)
     
-    print(f"Accuracy:     {acc:.4f}")
-    print(f"ROC-AUC:      {auc:.4f}")
-    print(f"Brier Score:  {brier:.4f} (lower is better)")
+    print(f"Log Loss: {logloss:.4f}")
+    print(f"Accuracy: {acc:.4f}")
+    print(f"ROC-AUC:  {auc:.4f}")
     print("\nClassification Report:")
-    print(classification_report(y_test, y_pred, digits=4))
+    print(classification_report(y_test, y_pred))
     
     return y_prob, y_pred
+
 
 
 def evaluate_game_totals(df: pd.DataFrame) -> pd.DataFrame:
@@ -410,10 +487,12 @@ def evaluate_game_totals(df: pd.DataFrame) -> pd.DataFrame:
     ).reset_index()
     
     mae = mean_absolute_error(game_stats['Actual_Score'], game_stats['Predicted_Score'])
+    mse = np.mean((game_stats['Actual_Score'] - game_stats['Predicted_Score']) ** 2)
     r2 = r2_score(game_stats['Actual_Score'], game_stats['Predicted_Score'])
     
     print(f"Games Evaluated: {len(game_stats):,}")
     print(f"Mean Absolute Error (MAE): {mae:.2f} points per game")
+    print(f"Mean Squared Error (MSE):  {mse:.2f} points per game")
     print(f"R² Score (Correlation):    {r2:.4f}")
     
     fig, ax = plt.subplots(figsize=(10, 6))
@@ -435,7 +514,7 @@ def evaluate_game_totals(df: pd.DataFrame) -> pd.DataFrame:
             label='Perfect Prediction', linewidth=2, alpha=0.8)
     
     ax.set_title(f'Game Validation: Predicted (xPts) vs Actual Score\n'
-                 f'MAE: {mae:.2f} pts | R²: {r2:.3f}', fontsize=14, fontweight='bold')
+                 f'MAE: {mae:.2f} pts | MSE: {mse:.2f} pts | R²: {r2:.3f}', fontsize=14, fontweight='bold')
     ax.set_xlabel('Sum of xPts (Model Prediction)', fontsize=12)
     ax.set_ylabel('Actual Score (Real Game Result)', fontsize=12)
     ax.legend(fontsize=10)
@@ -452,53 +531,164 @@ def evaluate_game_totals(df: pd.DataFrame) -> pd.DataFrame:
 
 def evaluate_calibration(df: pd.DataFrame, n_bins: int = 10) -> None:
     """
-    Plots the Calibration Curve (Reliability Diagram) for All Shots, 
-    and separately for 2-Pointers and 3-Pointers.
+    Plots the Calibration Curve (Reliability Diagram) combined with a distribution histogram.
+
+    This visualization serves two purposes:
+    1. **Reliability (Lines):** Checks if the predicted probabilities match reality.
+       (e.g., if the model predicts 70%, do ~70% of those shots actually go in?)
+       Curves are plotted separately for All Shots, 2-Pointers, and 3-Pointers to detect bias.
+    2. **Distribution (Histogram):** Shows the volume of shots in each probability bin.
+       This helps to determine if a point on the curve is statistically significant
+       (high volume) or just noise (low volume).
+
+    Args:
+        df (pd.DataFrame): Dataframe containing 'PROBABILITY_MAKE', 'SHOT_MADE_FLAG',
+                           and 'SHOT_VALUE'.
+        n_bins (int): Number of bins to divide the probability range (0-1) into.
+                      Default is 10 (bins of 10% width).
+
+    Returns:
+        None: Displays the plot and prints a summary table of bin statistics.
     """
-    print("\n" + "="*60)
+    print("\n" + "="*50)
     print(f"CALIBRATION EVALUATION ({n_bins} Bins)")
-    print("="*60)
+    print("="*50)
     
-    fig, ax = plt.subplots(figsize=(10, 7))
+    # Setup Plot with two y-axes
+    fig, ax1 = plt.subplots(figsize=(12, 8))
     
-    ax.plot([0, 1], [0, 1], linestyle='--', color='gray', 
-            linewidth=2, label='Perfectly Calibrated', alpha=0.7)
+    # --- 1. HISTOGRAM (Distribution of Predictions) ---
+    # We put this on ax2 (secondary y-axis) so it stays in the background
+    ax2 = ax1.twinx()
     
-    def plot_curve(subset_df, label, color, marker='o'):
-        if len(subset_df) == 0: 
-            return
+    # Plot histogram of all predicted probabilities
+    ax2.hist(
+        df['PROBABILITY_MAKE'], 
+        range=(0, 1), 
+        bins=n_bins, 
+        color='gray', 
+        alpha=0.15, # Very transparent
+        edgecolor='gray',
+        label='Shot Count Distribution'
+    )
+    ax2.set_ylabel('Number of Shots (Count)', color='gray')
+    ax2.tick_params(axis='y', labelcolor='gray')
+    ax2.grid(False) # Turn off grid for histogram to keep it clean
+
+    # --- 2. CALIBRATION CURVES ---
+    # Plot Perfect Line
+    ax1.plot([0, 1], [0, 1], linestyle='--', color='gray', label='Perfectly Calibrated')
+    
+    # Helper to plot one curve
+    def plot_curve(subset_df, label, color):
+        if len(subset_df) == 0: return
         
         y_true = subset_df['SHOT_MADE_FLAG']
         y_prob = subset_df['PROBABILITY_MAKE']
         
-        prob_true, prob_pred = calibration_curve(
-            y_true, y_prob, n_bins=n_bins, strategy='uniform'
-        )
+        # Calculate curve points
+        prob_true, prob_pred = calibration_curve(y_true, y_prob, n_bins=n_bins, strategy='uniform')
         brier = brier_score_loss(y_true, y_prob)
         
-        ax.plot(prob_pred, prob_true, marker=marker, linewidth=2.5, 
-                markersize=8, label=f'{label} (Brier: {brier:.4f})', color=color)
+        ax1.plot(prob_pred, prob_true, marker='o', linewidth=2, label=f'{label} (Brier: {brier:.4f})', color=color)
 
-    # Plot all three curves
-    plot_curve(df, "All Shots", "black", marker='o')
+    # Plot Curves
+    plot_curve(df, "All Shots", "black")
+    plot_curve(df[df['SHOT_VALUE'] == 2], "2-Pointers", "blue")
+    plot_curve(df[df['SHOT_VALUE'] == 3], "3-Pointers", "green")
     
-    df_2pt = df[df['SHOT_VALUE'] == 2]
-    plot_curve(df_2pt, "2-Pointers", "steelblue", marker='s')
+    # Styling ax1
+    ax1.set_xlabel('Mean Predicted Probability')
+    ax1.set_ylabel('Fraction of Positives (Actual FG%)')
+    ax1.set_title('Reliability Diagram & Probability Distribution')
+    ax1.legend(loc='upper left')
+    ax1.grid(True, linestyle='--', alpha=0.5)
     
-    df_3pt = df[df['SHOT_VALUE'] == 3]
-    plot_curve(df_3pt, "3-Pointers", "forestgreen", marker='^')
-    
-    ax.set_title('Reliability Diagram (Calibration Curve)', fontsize=14, fontweight='bold')
-    ax.set_xlabel('Mean Predicted Probability', fontsize=12)
-    ax.set_ylabel('Fraction of Positives (Actual FG%)', fontsize=12)
-    ax.legend(loc='lower right', fontsize=10)
-    ax.grid(True, linestyle='--', alpha=0.3)
-    
-    plt.tight_layout()
     plt.show()
     
-    print("\nProbability Distribution Summary:")
-    print(df['PROBABILITY_MAKE'].describe())
+    # --- 3. PRINT DATA TABLE ---
+    print("\n--- Detailed Bin Statistics (All Shots) ---")
+    
+    # Create bins
+    bins = np.linspace(0, 1, n_bins + 1)
+    df['prob_bin'] = pd.cut(df['PROBABILITY_MAKE'], bins=bins, include_lowest=True)
+    
+    # Group by bin
+    bin_stats = df.groupby('prob_bin', observed=False).agg(
+        Count=('SHOT_MADE_FLAG', 'count'),
+        Avg_Pred_Prob=('PROBABILITY_MAKE', 'mean'),
+        Actual_FG_Pct=('SHOT_MADE_FLAG', 'mean')
+    )
+    
+    print(bin_stats)
+
+
+def plot_shap_summary(model, X_test, sample_size=1000):
+    classifier = model.named_steps['classifier']
+    preprocessor = model.named_steps['preprocessor']
+
+    # Draw a sample and transform it
+    X_sample = X_test.sample(n=min(len(X_test), sample_size), random_state=42)
+    X_transformed = preprocessor.transform(X_sample)
+    feature_names = preprocessor.get_feature_names_out()
+
+    # 2. Utilize KernelExplainer
+    # We pass the predict_proba function of the classifier.
+    # Since we only want the probability for "Shot Made" (Class 1), we use a lambda function.
+    model_func = lambda x: classifier.predict_proba(x)[:, 1]
+
+    # Use a summary of the transformed data as a reference ("Background")
+    background = shap.kmeans(X_transformed, 5) # Representative background for faster computation
+    explainer = shap.KernelExplainer(model_func, background)
+
+    print("Computing SHAP values (this may take a minute)...")
+    shap_values = explainer.shap_values(X_transformed)
+
+    # 3. Plotting
+    plt.figure(figsize=(16, 12))
+    # Create a DataFrame for the plot so that feature names are displayed correctly
+    X_df = pd.DataFrame(X_transformed, columns=feature_names)
+
+    shap.summary_plot(
+        shap_values,
+        X_df,
+        plot_type="dot",
+        show=False,
+    )
+    plt.title("SHAP Feature Impact on Shot Probability", fontsize=14, fontweight='bold')
+    plt.tight_layout()
+    plt.show()
+
+
+def plot_shap_waterfall(model, X_test, instance_index=0):
+    classifier = model.named_steps['classifier']
+    preprocessor = model.named_steps['preprocessor']
+
+    # 1. Data transformation
+    X_transformed = preprocessor.transform(X_test)
+    feature_names = preprocessor.get_feature_names_out()
+
+    model_func = lambda x: classifier.predict_proba(x)[:, 1]
+    background = shap.kmeans(X_transformed, 5)
+    explainer = shap.KernelExplainer(model_func, background)
+
+    # 3. calculate SHAP values for the specific instance
+    instance = X_transformed[instance_index : instance_index + 1]
+    shap_values = explainer.shap_values(instance)
+    expected_value = explainer.expected_value
+
+    # shap doesnt provide an Explanation object for KernelExplainer, so we build it ourselves:
+    exp = shap.Explanation(
+        values=shap_values[0], 
+        base_values=expected_value, 
+        data=instance[0], 
+        feature_names=feature_names
+    )
+
+    plt.figure(figsize=(10, 6))
+    shap.plots.waterfall(exp, show=False)
+    plt.title(f"Waterfall Plot for Instance {instance_index}", fontsize=14, pad=20)
+    plt.show()
 
 
 def plot_feature_importance(model, feature_names: list = None, top_n: int = 20):
@@ -510,9 +700,6 @@ def plot_feature_importance(model, feature_names: list = None, top_n: int = 20):
         feature_names: List of feature names after preprocessing.
         top_n: Number of top features to display.
     """
-    print("\n" + "="*60)
-    print(f"FEATURE IMPORTANCE (Top {top_n})")
-    print("="*60)
     
     # Extract the XGBoost classifier from pipeline
     xgb_model = model.named_steps['classifier']
@@ -552,6 +739,51 @@ def plot_feature_importance(model, feature_names: list = None, top_n: int = 20):
     
     return importance_df
 
+def plot_shap_dependence(model, X_test, feature_to_plot, interaction_feature=None, sample_size=1000):
+    classifier = model.named_steps['classifier']
+    preprocessor = model.named_steps['preprocessor']
+
+    X_sample = X_test.sample(n=min(len(X_test), sample_size), random_state=42)
+    X_transformed = preprocessor.transform(X_sample)
+    feature_names = preprocessor.get_feature_names_out()
+
+    model_func = lambda x: classifier.predict_proba(x)[:, 1]
+    background = shap.kmeans(X_transformed, 5)
+    explainer = shap.KernelExplainer(model_func, background)
+
+    print(f"Computing SHAP values for dependence plot (this may take a minute for {sample_size} samples)...")
+    shap_values = explainer.shap_values(X_transformed)
+
+    X_df_transformed = pd.DataFrame(X_transformed, columns=feature_names)
+
+    try:
+        feature_idx = feature_names.tolist().index(feature_to_plot)
+        if interaction_feature:
+            interaction_idx = feature_names.tolist().index(interaction_feature)
+        else:
+            interaction_idx = "auto" # SHAP finds the feature with the strongest interaction
+    except ValueError as e:
+        print(f"Error: Feature '{e}' not found in transformed features.")
+        return
+
+    plt.figure(figsize=(14, 10))
+    shap.dependence_plot(
+        ind=feature_idx,
+        shap_values=shap_values,
+        features=X_df_transformed,
+        feature_names=feature_names,
+        interaction_index=interaction_idx,
+        dot_size=30,
+        alpha=0.6,
+        show=False
+    )
+    plt.title(f"SHAP Dependence Plot: {feature_to_plot} vs. SHAP Value", fontsize=14, fontweight='bold')
+    plt.ylabel(f'SHAP value for {feature_to_plot}', fontsize=12)
+    plt.xlabel(f'Feature value for {feature_to_plot}', fontsize=12)
+    plt.tight_layout()
+    plt.show()
+
+
 
 def plot_roc_curves(y_test, y_prob_xgb, y_prob_baseline=None):
     """
@@ -562,10 +794,6 @@ def plot_roc_curves(y_test, y_prob_xgb, y_prob_baseline=None):
         y_prob_xgb: Predicted probabilities from XGBoost.
         y_prob_baseline: Predicted probabilities from baseline model (optional).
     """
-    print("\n" + "="*60)
-    print("ROC CURVE ANALYSIS")
-    print("="*60)
-    
     fig, ax = plt.subplots(figsize=(10, 7))
     
     # Plot baseline (no-skill)
@@ -599,100 +827,6 @@ def plot_roc_curves(y_test, y_prob_xgb, y_prob_baseline=None):
     if y_prob_baseline is not None:
         print(f"Baseline AUC: {auc_base:.4f}")
         print(f"Improvement: {(auc_xgb - auc_base):.4f} ({((auc_xgb/auc_base - 1)*100):.2f}%)")
-
-
-def plot_single_tree(model, tree_index=0, feature_names=None, max_depth=3, figsize=(20, 10)):
-    """
-    Visualizes a single tree from the XGBoost ensemble.
-    
-    Args:
-        model: Trained pipeline containing XGBoost classifier.
-        tree_index: Which tree to plot (0 to n_estimators-1).
-        feature_names: List of feature names after preprocessing.
-        max_depth: Maximum depth to display (for readability).
-        figsize: Figure size tuple.
-    """
-    print("\n" + "="*60)
-    print(f"SINGLE TREE VISUALIZATION (Tree #{tree_index})")
-    print("="*60)
-    
-    try:
-        import graphviz
-    except ImportError:
-        print("Error: graphviz package not installed.")
-        print("Install with: pip install graphviz")
-        print("Also ensure graphviz system package is installed:")
-        print("  - Ubuntu/Debian: sudo apt-get install graphviz")
-        print("  - macOS: brew install graphviz")
-        print("  - Windows: Download from https://graphviz.org/download/")
-        return
-    
-    # Extract the XGBoost classifier from pipeline
-    xgb_model = model.named_steps['classifier']
-    
-    # Get feature names from the preprocessor if not provided
-    if feature_names is None:
-        try:
-            feature_names = model.named_steps['preprocessor'].get_feature_names_out()
-        except:
-            feature_names = None
-    
-    # Validate tree_index
-    n_trees = len(xgb_model.get_booster().get_dump())
-    if tree_index >= n_trees:
-        print(f"Warning: tree_index {tree_index} out of range. Model has {n_trees} trees.")
-        tree_index = 0
-        print(f"Using tree_index = {tree_index}")
-    
-    print(f"Visualizing tree {tree_index} out of {n_trees} total trees")
-    print(f"Max depth for display: {max_depth} levels")
-    
-    # Create the graph
-    graph = xgb.to_graphviz(
-        xgb_model,
-        num_trees=tree_index,
-        rankdir='TB',  # Top to Bottom layout
-        **({'fmap': ''} if feature_names is None else {}),
-        yes_color='#6baed6',
-        no_color='#fb6a4a'
-    )
-    
-    # Customize graph appearance
-    graph.graph_attr.update({
-        'dpi': '100',
-        'bgcolor': 'white',
-        'rankdir': 'TB'
-    })
-    graph.node_attr.update({
-        'shape': 'box',
-        'style': 'rounded,filled',
-        'fillcolor': '#e5f5e0',
-        'fontname': 'helvetica',
-        'fontsize': '10'
-    })
-    graph.edge_attr.update({
-        'fontname': 'helvetica',
-        'fontsize': '9'
-    })
-    
-    # Display the graph
-    print("\nTree structure:")
-    print("  - Blue edges: Condition is True (Yes)")
-    print("  - Red edges: Condition is False (No)")
-    print("  - Leaf values indicate contribution to log-odds")
-    
-    # For Jupyter notebooks, this will render inline
-    # For scripts, you may need to save and open separately
-    try:
-        from IPython.display import display
-        display(graph)
-    except:
-        # If not in Jupyter, save to file
-        output_file = f'xgboost_tree_{tree_index}'
-        graph.render(output_file, format='png', cleanup=True)
-        print(f"\nTree saved to: {output_file}.png")
-    
-    return graph
 
 
 def plot_precision_recall_curve(y_test, y_prob):

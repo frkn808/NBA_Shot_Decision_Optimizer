@@ -67,3 +67,46 @@ Die Rohdaten sowie die prozessierten, mit Features angereicherten Daten wurden i
 *   **Schema-Evolution:** Das Format unterstützt die Weiterentwicklung des Datenschemas, was für iterative Feature-Engineering-Zyklen vorteilhaft ist.
 
 Die Verzeichnisstruktur `data/raw` und `data/processed` sorgt für eine klare Trennung der Datenintegritätsstufen und unterstützt reproduzierbare Analyse-Pipelines.
+
+
+#### 2.1.2 Pre-processing Pipeline: Die Logik hinter den Transformationen
+
+Das Feature Engineering war der entscheidende Schritt, um aus rohen Koordinaten und Zeitstempeln prädiktiv wertvolle Informationen zu generieren.
+
+**Normalisierung und Skalierung:**
+Die numerischen Features wurden mittels `StandardScaler` standardisiert. Dies ist eine Voraussetzung für Modelle wie die Logistische Regression, deren Konvergenz von einer normalisierten Feature Landschaft abhängt. Die Formel für die Z-Score-Normalisierung lautet:
+
+$z = \frac{x - \mu}{\sigma}$
+
+wobei $\mu$ der Mittelwert und $\sigma$ die Standardabweichung des Features ist.
+
+**Dynamische, leakagefreie Features:**
+Die Berechnung historischer Spielerstatistiken (`PLAYER_SEASON_FG_PCT`, `PLAYER_ZONE_FG_PCT`) erforderte besondere Sorgfalt, um **Data Leakage** zu vermeiden. Ein Wurf darf nur auf Basis von Informationen bewertet werden, die *vor* diesem Wurf verfügbar waren. Dies wurde durch eine Kombination aus `groupby()`, `shift(1)` und `rolling()` in `pandas` realisiert. `shift(1) ` stellt sicher, dass der aktuelle Wurf nicht in seine eigene Prädiktorgenerierung einfließt.
+
+**Rekonstruktion der Shot Clock:**
+Das Feature `SHOTCLOCK` war in den Rohdaten nicht direkt verfügbar. Die Funktion `calculate_shot_clock_from_pbp` in `feature_engineering_utils.py` implementiert eine komplexe Logik zur Approximation:
+1.  **Besitzwechselerkennung:** Ein Besitzwechsel wird identifiziert, wenn sich die `teamId` im Play-by-Play-Log ändert.
+2.  **Zeitmessung:** Die Zeitdifferenz zwischen dem Beginn des Ballbesitzes und dem Wurfereignis wird berechnet.
+3.  **Approximation:** Die verbleibende Shot Clock wird als $24s - \Delta t$ berechnet und auf plausible Werte (`[0, 24]`) clippt.
+
+Dieses Feature ist ein entscheidender Prädiktor für die Wurfqualität, da es den Handlungsdruck auf den Werfer quantifiziert.
+
+### 2.2 Dokumentation Modell
+
+#### 2.2.1 Mathematische Fundierung der Modelle
+
+Es wurden bewusst zwei Modellfamilien gewählt, um den Trade-off zwischen Interpretierbarkeit und Prädiktionskraft zu analysieren.
+
+**Logistische Regression:**
+Dieses Modell schätzt die Wahrscheinlichkeit eines Wurferfolgs $P(Y=1|X)$ über die logistische Funktion. Die zu minimierende Zielfunktion ist die **binäre Kreuzentropie (Log-Loss)**, die die Abweichung zwischen vorhergesagter Wahrscheinlichkeit $\hat{p}_i$ und tatsächlichem Ergebnis $y_i$ bestraft:
+
+$L_{\text{Log-Loss}} = -\frac{1}{N}\sum_{i=1}^{N} [y_i \log(\hat{p}_i) + (1 - y_i) \log(1 - \hat{p}_i)]$
+
+Die Stärke des Modells liegt in seinen interpretierbaren Koeffizienten, die den Einfluss jedes Features direkt quantifizieren.
+
+**XGBoost (Extreme Gradient Boosting):**
+XGBoost ist ein Ensemble-Verfahren, das sequenziell schwache Lerner (Entscheidungsbäume) trainiert, wobei jeder neue Baum die Residuen (Fehler) der vorherigen Bäume korrigiert. Die Zielfunktion ist komplexer und kombiniert eine Verlustfunktion (z.B. Log-Loss) mit einem Regularisierungsterm $\Omega$, der die Komplexität der Bäume bestraft und so Overfitting verhindert:
+
+$\text{Obj}(t) = \sum_{i=1}^{n} L(y_i, \hat{y}_i^{(t-1)} + f_t(x_i)) + \Omega(f_t)$
+
+Die Stärke von XGBoost liegt in seiner Fähigkeit, hochdimensionale, nicht-lineare Interaktionen zwischen Features zu modellieren (z.B. die Effizienz eines Spielers *in einer bestimmten Zone* unter *hohem Zeitdruck*).

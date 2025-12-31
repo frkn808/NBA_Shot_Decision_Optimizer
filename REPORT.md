@@ -34,3 +34,36 @@ Die entwickelte Pipeline folgt einem stringenten logischen Aufbau, der den „Ro
 4.  **Modellierung und Training:** In `utils/logreg_modeling_utils.py` und `utils/xg_boost_modeling_utils.py` wurden zwei komplementäre Modellierungsansätze implementiert: **Logistische Regression** für Interpretierbarkeit und **XGBoost** für die Erfassung nicht linearer Zusammenhänge. Die Trainingspipeline, orchestriert in `scripts/xg_boost_modeling.py`, umfasste ein chronologisches Train Test Split nach Saisons, um die Vorhersage auf zukünftigen Daten realistisch zu simulieren.
 
 5.  **Evaluation und Inferenz:** Die Modelle wurden nicht nur anhand klassischer Metriken (AUC-ROC, Log-Loss), sondern auch über spiel aggregierte `xPts`-Werte evaluiert. Diese Makro Validierung prüft, ob die Summe der vorhergesagten `xPts` mit dem tatsächlichen Spielergebnis korreliert, was für die praktische Relevanz des Modells entscheidend ist.
+
+
+### 1.3 Modulare Architektur
+
+Die strikte Trennung von Logik in den `utils`-Modulen und deren Orchestrierung in den `scripts`-Notebooks war ein fundamentaler Architekturansatz. Diese Modularität ermöglichte eine effiziente, parallele Entwicklung:
+
+*   **`eda_utils.py`:** Standardisierte Analysefunktionen, die teamübergreifend für schnelle Datenvalidierung genutzt werden konnten.
+*   **`feature_engineering_utils.py`:** Komplexe Berechnungen (z.B. `calculate_shot_clock_from_pbp`) wurden als eigenständige, testbare Einheiten gekapselt.
+*   **`logreg_modeling_utils.py` & `xg_boost_modeling_utils.py`:** Die gesamte Pipeline von Preprocessing über Training bis zur Evaluation wurde als wiederverwendbare Funktion (z.B. `build_pipeline`, `evaluate_model`) strukturiert.
+
+
+---
+
+## 2. Technische Dokumentation
+
+### 2.1 Dokumentation Daten
+
+#### 2.1.1 Datenprovenienz und -schema
+
+Die Datengrundlage des Projekts bilden zwei Endpunkte der offiziellen **NBA Stats API**:
+
+1.  **ShotChartDetail:** Liefert detaillierte Informationen zu jedem Wurfversuch, inklusive XY-Koordinaten, Spieler-IDs und deskriptiven Metadaten.
+2.  **PlayByPlayV3:** Stellt einen chronologischen Log aller Spielereignisse bereit, der zur Rekonstruktion dynamischer Kontextfeatures wie der Shot Clock unerlässlich war.
+
+Die Daten wurden für die Saisons 2016-17 bis 2024-25 extrahiert und umfassen mehrere Millionen Wurfereignisse.
+
+**Architektonische Entscheidung zur Datenspeicherung:**
+Die Rohdaten sowie die prozessierten, mit Features angereicherten Daten wurden im **Apache Parquet-Format** gespeichert. Diese Entscheidung wurde bewusst getroffen, um Big-Data-Anforderungen zu adressieren:
+*   **Effizienz:** Parquet ist ein spaltenbasiertes Speicherformat. Analytische Abfragen, die typischerweise nur eine Teilmenge der Spalten benötigen (z.B. `GROUP BY PLAYER_ID`), können Datenblöcke überspringen und sind dadurch signifikant performanter als bei zeilenbasierten Formaten wie CSV.
+*   **Kompression:** Parquet bietet eine hocheffiziente Kompression, was die Speicherkosten und I/O-Latenz reduziert.
+*   **Schema-Evolution:** Das Format unterstützt die Weiterentwicklung des Datenschemas, was für iterative Feature-Engineering-Zyklen vorteilhaft ist.
+
+Die Verzeichnisstruktur `data/raw` und `data/processed` sorgt für eine klare Trennung der Datenintegritätsstufen und unterstützt reproduzierbare Analyse-Pipelines.

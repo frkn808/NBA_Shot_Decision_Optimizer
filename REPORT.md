@@ -110,3 +110,32 @@ XGBoost ist ein Ensemble-Verfahren, das sequenziell schwache Lerner (Entscheidun
 $\text{Obj}(t) = \sum_{i=1}^{n} L(y_i, \hat{y}_i^{(t-1)} + f_t(x_i)) + \Omega(f_t)$
 
 Die Stärke von XGBoost liegt in seiner Fähigkeit, hochdimensionale, nicht-lineare Interaktionen zwischen Features zu modellieren (z.B. die Effizienz eines Spielers *in einer bestimmten Zone* unter *hohem Zeitdruck*).
+
+#### 2.2.2 Evaluationsmetriken und Interpretation der Ergebnisse
+
+Die Modellevaluation war mehrdimensional und fokussierte sich auf die für den Anwendungsfall relevanten Aspekte.
+
+**Kalibrierung (Brier Score):**
+Die Zuverlässigkeit der `xPts`-Metrik hängt von kalibrierten Wahrscheinlichkeiten ab. Der **Brier Score** misst die mittlere quadratische Abweichung zwischen vorhergesagter Wahrscheinlichkeit $p_i$ und tatsächlichem Ausgang $o_i$ (0 oder 1):
+
+$B_{\text{Score}} = \frac{1}{N}\sum_{i=1}^{N} (p_i - o_i)^2$
+
+Die Analyse in `xg_boost_modeling.ipynb` zeigte, dass XGBoost einen leicht besseren Brier Score aufwies, die Kalibrationskurven der Logistischen Regression jedoch monotoner und stabiler waren. Dies deutet darauf hin, dass XGBoost zu Overconfidence in dünn besetzten Datenregionen neigt.
+
+**Spiel-aggregierte Validierung:**
+Die entscheidende Validierung erfolgte auf Makro-Ebene durch Aggregation der `xPts` pro Spiel. Hier zeigte sich ein interessanter Trade-off:
+*   **XGBoost** hatte eine höhere prädiktive Kraft auf Einzelwurf-Ebene (höherer ROC-AUC: 0.6686 vs. 0.6545).
+*   Die **Logistische Regression** zeigte eine stärkere Korrelation ($R^2 = 0.205$ vs. $0.164$) zwischen der Summe der `xPts` und dem tatsächlichen Spielergebnis.
+
+**Interpretation:** Das lineare Modell ist robuster gegenüber Ausreißern und seine Fehler mitteln sich auf Aggregatebene besser heraus. XGBoost erfasst zwar mehr Nuancen, seine Fehler können sich aber auch summieren. Für die *Analyse von Einzelentscheidungen* ist XGBoost überlegen, für die *Prognose von Spielergebnissen* die Logistische Regression. Da unser Ziel die Optimierung von *Entscheidungen* war, wurde XGBoost als Primärmodell gewählt.
+
+### 2.3 Model & Daten: „Big Data adressiert“
+
+Das Projekt wurde von Grund auf so konzipiert, dass es den Herausforderungen von Big Data gerecht wird.
+
+*   **Skalierbarkeit:** Die Datenverarbeitung wurde durch **vektorisierte Operationen** in `pandas` und `numpy` implementiert, anstatt ineffizienter Schleifen. Dies ist entscheidend für die Skalierung der Performance mit der Datengröße ($O(n)$ Komplexität). Die saisonweise Datenakquise ist eine Form des **Batch Processing**, die eine Überlastung der API verhindert und die Verarbeitung großer Datenmengen ermöglicht. Das System ist konzeptionell für eine Migration auf eine verteilte Computing-Plattform wie Apache Spark vorbereitet, da die Logik bereits in transformator- und funktionsbasierten Modulen gekapselt ist.
+
+*   **Automation:** Die Pipeline ist vollständig skriptbasiert. Die `utils`-Module entkoppeln die Implementierungsdetails von der Ausführungslogik in den `scripts`-Notebooks. Dies ermöglicht eine automatisierte Ausführung der gesamten Kette, von der Datenakquise über das Feature Engineering bis zum Modelltraining und der Evaluation.
+
+*   **Minimierung des Memory Overheads:** Die Wahl von **Parquet** als Speicherformat reduziert den Speicherbedarf und die Ladezeiten erheblich. Die Verwendung von `pandas`-internen, optimierten Funktionen wie `rolling()` und `transform()` ist speichereffizienter als manuelle Implementierungen. Für ein noch größeres Datenvolumen könnten `pandas`-Iteratoren oder Frameworks wie `Dask` eingesetzt werden, um Out-of-Core-Processing zu ermöglichen, ohne die bestehende Code-Architektur grundlegend ändern zu müssen.
+

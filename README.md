@@ -24,8 +24,8 @@ shot-decision-optimizer/
 │   └── raw/            # Raw input data (from API or Drive)
 ├── models/             # Saved model binaries
 ├── dashboard/          # Source code for the interactive frontend
-├── scripts/            # Python scripts
-├── notebooks/          # Jupyter notebooks
+├── scripts/            # Jupytext scripts of the notebooks
+├── notebooks/          # Jupyter notebooks with outputs
 │   ├── load_data_from_api.ipynb       # Fetches raw data from NBA API (slow)
 │   ├── shot_decision_optimizer.ipynb  # MAIN NOTEBOOK: Processes raw data into parquet
 │   ├── eda.ipynb
@@ -81,6 +81,10 @@ uv run jupyter notebook notebooks/shot_decision_optimizer.ipynb
 2. In the opened Jupyter interface, execute all cells (**Run All**).
 * *Result:* This will generate the required `.parquet` files inside the `data/processed/` folder.
 
+> **Tip:** You can execute any other notebook in this project (e.g., `xg_boost_modeling.ipynb`) using the same command structure. Simply replace the filename:
+> ```bash
+> uv run jupyter notebook notebooks/<notebook_name>.ipynb
+> ```
 
 
 ### Step 3: Launch Dashboard
@@ -100,3 +104,15 @@ uv run python -m streamlit run dashboard/app.py
 * **Data Source:** The analysis relies on the 2024-25 NBA season data.
 * **Execution Order:** The dashboard requires the `.parquet` files generated in Step 2. It will not start correctly if the data processing step is skipped.
 * **Model Files:** Pre-trained models are located in the `models/` directory.
+
+
+
+
+
+
+
+
+
+
+
+

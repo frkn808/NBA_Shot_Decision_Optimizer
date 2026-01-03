@@ -93,11 +93,11 @@ After the data is processed:
 
 1. Run the Streamlit dashboard using `uv run`:
 ```bash
-uv run python -m streamlit run dashboard/app.py
+uv run streamlit run dashboard/app.py
 ```
 
-
-2. The dashboard will open automatically in your default browser at `http://localhost:8501`.
+2. The dashboard will launch in your default browser at `http://localhost:8501`.  
+   > ⚠️ If port 8501 is unavailable, Streamlit will use the next free port (check the terminal for the URL).
 
 ### Logging In
 

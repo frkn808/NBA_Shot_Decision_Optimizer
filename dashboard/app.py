@@ -532,7 +532,7 @@ elif st.session_state["authentication_status"]:
                 st.markdown(f"<h3 style='text-align: center;'>Analytical High Risk Shot Analysis</h3>", unsafe_allow_html=True)
                 
                 # Check Data Path
-                parquet_path = os.path.join(current_dir, '..', 'data', 'predict', 'nba_shot_predictions_2024-25.parquet')
+                parquet_path = os.path.join(current_dir, '..', 'data', 'predict', 'xgboost_preds_2024-25.parquet')
                 
                 if os.path.exists(parquet_path):
                     df_shots_all = pd.read_parquet(parquet_path)

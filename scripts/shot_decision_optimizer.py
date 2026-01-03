@@ -90,6 +90,12 @@
 #
 # 9. [Comparative Analysis & Conclusion](#comparative-analysis-validating-the-predictability-ceiling)
 #    - [Final Conclusion: Embracing the Variance](#final-conclusion-embracing-the-variance)
+#
+# 10. [Minimum Viable Product - Streamlit App](#minimum-viable-product-streamlit-app)
+#     - [NBA Shot Decision Optimizer Login Interface](#nba-shot-decision-optimizer-login-interface)
+#     - [Season Game Dashboard](#season-game-dashboard)
+#     - [High Risk Shot Analysis](#high-risk-shot-analysis)
+#
 
 # %% [markdown]
 # ---
@@ -206,28 +212,11 @@ FIGURES_DIR.mkdir(parents=True, exist_ok=True)
 # ### 3.1 Accessing the NBA Stats API
 
 # %% [markdown]
-# ---
-
-# %% [markdown]
-# Load all NBA Shots from Season 2019-20 to 2024-25 from the Shot Chart Detail endpoint of the NBA_API
-
-# %%
-#load_data_utils.create_comprehensive_nba_dataset(
-#    start_year=2019,
-#    end_year=2025,
-#    path="../data/raw")
-
-# %% [markdown]
-# This function also adds the column `SEASON` (e.g. '2019-20') since it could be useful for the Exploratory Data Analysis
-
-# %% [markdown]
-# ---
-
-# %% [markdown]
-# Load all NBA Play-By-Play Data from Season 2019-20 to 2024-25 from the Play-By-Play-V3 endpoint of the NBA_API
-
-# %%
-#create_nba_playbyplay_dataset(start_year=2019, end_year=2025)
+# **Data Acquisition**
+#
+# We used the `nba_api` to retrieve the raw data necessary for this project. The complete extraction process is implemented in the notebook `load_data_from_api`.
+#
+# > **Note:** Please be aware that executing this notebook takes a significant amount of time due to the volume of data and API rate limits.
 
 # %% [markdown]
 # ---
@@ -282,8 +271,6 @@ pbp_data = eda_utils.load_data(file_path="../data/raw/nba_raw_pbp_data.parquet")
 # | **HTM** | The home team’s abbreviation or ID in that game. (“Home Team Marker”) |
 # | **VTM** | The away team’s abbreviation or ID in that game. (“Visiting Team Marker”) |
 # | **PLAYER_SEASON_FG_PCT** | The player's field goal percentage for the season. *(added later.)*|
-# | **PLAYER_SEASON_3P_PCT** | The player's 3-point field goal percentage for the season. *(added later.)* |
-# | **PLAYER_SEASON_FT_PCT** | The player’s free throw percentage for the season. *(added later.)* |
 # | **PLAYER_HEIGHT_CM** | The player’s height in cm. *(added later.)* |
 # | **PLAYER_POSITION** | The player’s official position by the NBA (e.g. Guard). *(added later.)* |
 # | **SEASON** | The NBA season in which the shot occurred (e.g., “2023-24”). |
@@ -1085,8 +1072,8 @@ required_cols = [
 out = out.reindex(columns=[c for c in required_cols if c in out.columns])
 
 # 8) Save or return
-out.to_parquet("../data/processed/xgboost_preds_2024-25.parquet", index=True)
-print("Predictions saved: ../data/processed/xgboost_preds_2024-25.parquet")
+out.to_parquet("../data/predict/xgboost_preds_2024-25.parquet", index=True)
+print("Predictions saved: ../data/predict/xgboost_preds_2024-25.parquet")
 
 # %% [markdown]
 # # 7. Challenges with Modeling
@@ -1156,7 +1143,7 @@ wemby_block[["ACTION_TYPE", "PROBABILITY_MAKE", "xPts"]]
 # ---
 
 # %% [markdown]
-# # Beyond Data: Understanding Randomness and the "Perfect" Model
+# # 8. Beyond Data: Understanding Randomness and the "Perfect" Model
 #
 # While the previous examples focused on missing defender information, this section explores a different challenge: **Inherent Variance**. In sports, even if we had every bit of data in the world, some things remain unpredictable.
 #
@@ -1298,7 +1285,7 @@ curry_shot[["ACTION_TYPE", "LOC_Y", "LOC_X", "PROBABILITY_MAKE", "xPts"]]
 # **Conclusion:** Success in basketball is a mix of skill, context, and a bit of "noise." Our model filters out the noise to focus on the skill and the quality of the decision. This explains why our evaluation metrics (like Precision or Recall) will never be perfect—and they shouldn't be.
 
 # %% [markdown]
-# # Comparative Analysis: Validating the "Predictability Ceiling"
+# # 9. Comparative Analysis: Validating the "Predictability Ceiling"
 #
 # To put our results into perspective, we compared our model's performance with established benchmarks from the data science community and academic research. Our finding—that shot prediction has a natural "glass ceiling"—is consistently mirrored in other high-level projects.
 #
@@ -1318,3 +1305,129 @@ curry_shot[["ACTION_TYPE", "LOC_Y", "LOC_X", "PROBABILITY_MAKE", "xPts"]]
 # The fact that our project, the Stanford research, and Chmielewski’s implementation all settle around the **60-68% accuracy mark** is a critical validation of our work. 
 #
 # As we demonstrated in **Case Study 3**, the remaining ~30% of "error" is not a failure of the algorithm. Instead, it represents the **stochastic noise** of basketball—the microscopic physical details that no dataset can fully capture. By matching these industry-standard benchmarks, we have effectively reached the "Predictability Ceiling." Our model successfully filters out the noise to focus on what actually matters: identifying high-quality scoring opportunities and rewarding sound tactical decisions.
+
+# %% [markdown]
+# ---
+
+# %% [markdown]
+# # 10. Minimum Viable Product - Streamlit App 
+
+# %% [markdown]
+# ### Explore the MVP
+#
+# Start exploring our **Minimum Viable Product (MVP)** by running the Streamlit app.
+#
+# > ⚠️ **Note:** You need to run this notebook first before launching the app - Follow the README.md for detailed instructions
+#
+# ```python
+# uv run streamlit run dashboard/app.py
+#
+
+# %% [markdown]
+# ---
+
+# %% [markdown]
+# ## NBA Shot Decision Optimizer Login Interface
+
+# %% [markdown]
+# ![Landing Page](images/landing_page.png)
+#
+
+# %% [markdown]
+# ### Welcome to the Shot Decision Optimizer
+#
+# **First impressions matter** — this is a fully customized, **dark-mode entry point** for the Shot Decision Optimizer.  
+#
+# It combines **raw data insights** with **high-end sports aesthetics**, featuring:
+#
+# - **Secure authentication gateway**  
+# - **bcrypt password hashing** for strong security  
+# - **Team-specific access control**, ensuring each team can only see their own data  
+#
+# Experience a professional, polished interface right from the login, setting the stage for deep analysis and high-risk shot decision-making.
+#
+# ---
+
+# %% [markdown]
+# ### Team Account Details
+#
+# Each team account in this project follows a simple and consistent format for demonstration purposes:
+#
+# #### Account Format (Student Project)
+#
+# - **Username:** `los_angeles_lakers`  
+# - **Password:** `los_angeles_lakers_123`  
+#
+# > ⚠️ Note: There is also a CAPTCHA on the login page to verify that the user is human. Make sure to complete it to access the account successfully.
+#
+# ---
+#
+# #### Tips for Using Team Accounts
+#
+# > ℹ️ Note: This is a student project, so security is minimal here. For a real release, proper security practices would be essential.
+#
+# 1. **Keep credentials secure** – Do not share usernames or passwords publicly.  
+# 2. **Use strong passwords** – In a real release, each team should choose a strong, unique password rather than following a simple predictable format.  
+# 3. **CAPTCHA verification** – Logins require a CAPTCHA to verify you are human.  
+# 4. **Data separation** – In a real release, it’s crucial that each team can only access their own data, not other teams’.  
+# 5. **Consistency** – For the student project, predictable usernames and passwords help testing, but in production, security comes first.
+#
+# ---
+#
+# Following this structure makes account management easy for the project while highlighting the key practices necessary for a secure, real-world deployment.
+#
+# ---
+
+# %% [markdown]
+# ## Season Game Dashboard
+
+# %% [markdown]
+# ![Season Overview](images/season_overview.png)
+
+# %% [markdown]
+# This page serves as the **main post-login dashboard** of the Shot Decision Optimizer. It provides a complete view of the **2024–25 season**, including:
+#
+# - All **82 games** with scores, home/away info, and matchups.  
+# - **Interactive game cards**, each featuring a button to access **detailed analytics**, including:
+#   - High-risk shot analysis  
+#   - Performance metrics  
+#
+# Users can also:
+#
+# - **Filter games** by team, date, or other criteria  
+# - **Compare results** across matchups  
+# - **Access in-depth breakdowns** for every game
+#
+# Explore the dashboard to get full insights into player and team performance throughout the season.
+#
+# ---
+
+# %% [markdown]
+# ## High Risk Shot Analysis
+
+# %% [markdown]
+# ![High Risk Shot Analysis](images/high_risk_shot_analysis.png)
+
+# %% [markdown]
+# This engine optimizes efficiency using **XGBoost** for **Expected eFG%**, built on complex custom-engineered features.
+#
+# You can also:
+#
+# - **Manually adjust the slider** to set the threshold for what is considered a high-risk shot.  
+# - **Filter by specific players** to focus on their performance.  
+# - **View individual game stats** via the provided links for deeper analysis.
+
+# %% [markdown]
+# #### Interactive Video Scouting
+#
+# It seamlessly connects **data science** with **video scouting**: every point on the chart is interactive.  
+#
+# > ⚠️ **Important:** To watch the game footage, you must use **STRG + Left Click**.  
+# > NBA restricts videos from opening in the same tab for security reasons.  
+# > If you click normally, the video will be blocked and the page may need to be reloaded.
+#
+# Clicking a shot this way allows users to **watch the exact game footage instantly**, validating statistical models with the visual reality of the play.
+#
+
+# %% [markdown]
+# ![Reaves Shot](images/reaves_shot.png)

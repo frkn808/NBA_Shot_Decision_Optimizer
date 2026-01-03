@@ -99,6 +99,26 @@ uv run python -m streamlit run dashboard/app.py
 
 2. The dashboard will open automatically in your default browser at `http://localhost:8501`.
 
+### Logging In
+
+- There are 30 accounts for each NBA Team. 
+- Use your **team account credentials** to log in.  
+- Each team account follows this format:  
+  - **Username:** `team_name` (e.g., `los_angeles_lakers`, `chicago_bulls`)  
+  - **Password:** `team_name_123` (e.g., `los_angeles_lakers_123`, `chicago_bulls_123`)  
+- A **CAPTCHA** needs to be completed to verify that you are human.
+
+---
+
+### Using the Dashboard
+
+- **Filter games** by player, team, or date to focus your analysis.  
+- **Click on a shot** (*STRG + Left Click*) to watch the exact game footage.  
+  > ⚠️ Important: NBA videos only open in a **new tab**. Normal clicks may be blocked, and you might need to reload the page.  
+- Each game card provides **detailed analytics**, including:
+  - High-risk shot analysis  
+  - Player and team performance metrics
+
 ## 6. Known Limitations & Notes
 
 * **Data Source:** The analysis relies on the 2024-25 NBA season data.

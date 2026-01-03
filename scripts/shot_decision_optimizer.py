@@ -39,75 +39,57 @@
 # ---
 
 # %% [markdown]
-# ## TABLE OF CONTENT
+# ## Table of Contents
 
 # %% [markdown]
+# ## Table of Contents
+#
 # 1. [Introduction](#1-introduction)
-#    - [Project Context & Motivation](#11-project-context--motivation)
-#    - [Objective: The Shot Decision Optimizer](#12-objective-the-shot-decision-optimizer)
-#    - [Methodology Overview](#13-methodology-overview)
+#    - [1.1 Project Context & Motivation](#11-project-context--motivation)
+#    - [1.2 Objective: The Shot Decision Optimizer](#12-objective-the-shot-decision-optimizer)
+#    - [1.3 Methodology Overview](#13-methodology-overview)
 #
 # 2. [Setup & Libraries](#2-setup--libraries)
-#    - [Importing Required Libraries](#21-importing-required-libraries)
-#    - [Environment Configuration](#22-environment-configuration)
+#    - [2.1 Importing Required Libraries](#21-importing-required-libraries)
+#    - [2.2 Environment Configuration](#22-environment-configuration)
 #
 # 3. [Data Loading](#3-data-loading)
-#    - [Accessing the NBA Stats API](#31-accessing-the-nba-stats-api)
-#    - [Loading ShotChartDetails](#32-loading-shotchartdetails)
-#    - [Loading Play-by-Play Data](#33-loading-play-by-play-data)
+#    - [3.1 Accessing the NBA Stats API](#31-accessing-the-nba-stats-api)
+#    - [3.2 Loading ShotChartDetails](#32-loading-shotchartdetails)
+#    - [3.3 Loading Play-By-Play](#33-loading-play-by-play)
+#    - [NBA API Field Explanations](#nba-api-shot-chart-detail--field-explanations)
 #
 # 4. [Exploratory Data Analysis (EDA)](#4-exploratory-data-analysis-eda)
-#    - [Data Structure & Missing Values](#41-data-structure--missing-values)
-#    - [Distribution of Shots](#42-distribution-of-shots)
-#    - [Shot Distance Analysis](#43-shot-distance-analysis)
-#    - [Field Goal Percentage (FG%) Analysis](#44-fg-analysis)
-#    - [Shot Locations (Hexbin & Heatmaps)](#45-shot-locations-hexbin--heatmaps)
-#    - [Trends Across Seasons](#46-trends-across-seasons)
+#    - [4.1 Data Structure & Missing Values](#41-data-structure--missing-values)
+#    - [4.2 Distribution of Shots](#42-distribution-of-shots)
+#    - [4.3 Shot Distance Analysis](#43-shot-distance-analysis)
+#    - [4.4 Field Goal Percentage (FG%) Analysis](#44-field-goal-percentage-fg-analysis)
+#    - [4.5 Shot Locations (Hexbin & Heatmaps)](#45-shot-locations-hexbin--heatmaps)
+#    - [4.6 Distance Trends Across Seasons](#46-distance-trends-across-seasons)
 #
 # 5. [Feature Engineering](#5-feature-engineering)
-#    - [Spatial Features](#51-spatial-features)
-#    - [Game Context Features](#52-game-context-features)
-#    - [Player & Team Features](#53-player--team-features)
-#    - [Target Variable: Make / Miss](#54-target-variable-make--miss)
-#    - [Constructing the xPTS Metric](#55-constructing-the-xpts-metric)
+#    - [5.1 Geometric & Static Features](#51-geometric--static-features)
+#    - [5.2 Historical Player Features (Skill & Form)](#52-historical-player-features-skill--form)
+#    - [5.3 Context & Opponent Features](#53-context--opponent-features)
+#    - [5.4 Player Physical & Role Features](#54-player-physical--role-features)
 #
-# 6. [Modeling](#6-modeling)
-#    - [Train-Test Split](#61-train-test-split)
-#    - [Baseline Model: Logistic Regression](#62-baseline-model-logistic-regression)
-#    - [Advanced Model: XGBoost](#63-advanced-model-xgboost)
-#    - [Hyperparameter Tuning](#64-hyperparameter-tuning)
-#    - [Model Interpretability](#65-model-interpretability)
+# 6. [Training of the Models](#6-training-of-the-models)
+#    - [6.1 Machine Learning](#61-machine-learning)
+#      - [Loading Pre-trained Model](#611-loading-the-pre-trained-model)
+#      - [Model Comparison](#614-model-comparision)
+#      - [Model Conclusion](#615-model-conclusion-selecting-the-optimal-shot-decision-engine)
+#    - [6.2 Creating XGBoost predictions for Season 2024/25](#62-creating-xgboost-predictions-for-season-202425)
 #
-# 7. [Model Evaluation](#7-model-evaluation)
-#    - [Accuracy, Precision, Recall](#71-accuracy-precision-recall)
-#    - [AUC-ROC](#72-auc-roc)
-#    - [Calibration Curves](#73-calibration-curves)
-#    - [Error Analysis](#74-error-analysis)
+# 7. [Challenges with Modeling](#7-challenges-with-modeling)
+#    - [Model Limitation: Missing Context of Defense](#model-limitation-the-missing-context-of-defense)
+#    - [Case Study 1: The "Curry Paradox"](#case-study-1-the-curry-paradox)
+#    - [Case Study 2: The "Wemby Effect"](#case-study-2-the-wemby-effect--when-geometry-fails-to-see-size)
 #
-# 8. [Shot Decision Optimizer](#8-shot-decision-optimizer)
-#    - [Computing xPTS](#81-computing-xpts)
-#    - [Low-Value vs. High-Value Shots](#82-low-value-vs-high-value-shots)
-#    - [Scenario-Based Examples](#83-scenario-based-examples)
+# 8. [Beyond Data: Understanding Randomness](#beyond-data-understanding-randomness-and-the-perfect-model)
+#    - [Case Study 3: The "Identical Twin" Shots](#case-study-3-the-identical-twin-shots--why-100-accuracy-is-impossible)
 #
-# 9. [Dashboard & Insights](#9-dashboard--insights)
-#    - [Dashboard Design](#91-dashboard-design)
-#    - [Interactive Visualizations](#92-interactive-visualizations)
-#    - [Recommendations](#93-recommendations)
-#
-# 10. [Conclusion](#10-conclusion)
-#     - [Summary of Findings](#101-summary-of-findings)
-#     - [Limitations](#102-limitations)
-#     - [Next Steps](#103-next-steps)
-#
-# ---
-#
-# ### Appendix
-# - [Full Feature Dictionary](#a1-full-feature-dictionary)
-# - [API Documentation](#a2-api-documentation)
-# - [Mathematical Definitions](#a3-mathematical-definitions)
-# - [References](#a4-references)
-#
-#
+# 9. [Comparative Analysis & Conclusion](#comparative-analysis-validating-the-predictability-ceiling)
+#    - [Final Conclusion: Embracing the Variance](#final-conclusion-embracing-the-variance)
 
 # %% [markdown]
 # ---
@@ -183,10 +165,11 @@ import seaborn as sns
 from pathlib import Path
 import sys
 sys.path.append("../utils")
-from eda_utils import *
-from feature_engineering_utils import *
-from load_data_utils import *
-from logreg_modeling_utils import *
+import eda_utils
+import feature_engineering_utils
+import load_data_utils
+import logreg_modeling_utils
+import xg_boost_modeling_utils
 import warnings
 
 # %% [markdown]
@@ -229,7 +212,7 @@ FIGURES_DIR.mkdir(parents=True, exist_ok=True)
 # Load all NBA Shots from Season 2019-20 to 2024-25 from the Shot Chart Detail endpoint of the NBA_API
 
 # %%
-#create_comprehensive_nba_dataset(
+#load_data_utils.create_comprehensive_nba_dataset(
 #    start_year=2019,
 #    end_year=2025,
 #    path="../data/raw")
@@ -253,7 +236,7 @@ FIGURES_DIR.mkdir(parents=True, exist_ok=True)
 # ### 3.2 Loading ShotChartDetails
 
 # %%
-shot_data = load_data(file_path="../data/raw/nba_raw_shot_data.parquet")
+shot_data = eda_utils.load_data(file_path="../data/raw/nba_raw_shot_data.parquet")
 
 # %% [markdown]
 # ---
@@ -262,7 +245,7 @@ shot_data = load_data(file_path="../data/raw/nba_raw_shot_data.parquet")
 # ### 3.3 Loading Play-By-Play
 
 # %%
-pbp_data = load_data(file_path="../data/raw/nba_raw_pbp_data.parquet")
+pbp_data = eda_utils.load_data(file_path="../data/raw/nba_raw_pbp_data.parquet")
 
 # %% [markdown]
 # ---
@@ -324,7 +307,7 @@ pbp_data = load_data(file_path="../data/raw/nba_raw_pbp_data.parquet")
 # #### Shape & Memory Usage Overview
 
 # %%
-summarize_data(shot_data)
+eda_utils.summarize_data(shot_data)
 
 # %% [markdown]
 # ---
@@ -333,7 +316,7 @@ summarize_data(shot_data)
 # #### Detailed Exploration
 
 # %%
-explore_data(shot_data)
+eda_utils.explore_data(shot_data)
 
 # %% [markdown]
 # ---
@@ -351,7 +334,7 @@ shot_data["GAME_DATE"] = pd.to_datetime(shot_data["GAME_DATE"])
 # #### Duplicate Analysis
 
 # %%
-summarize_duplicates(shot_data)
+eda_utils.summarize_duplicates(shot_data)
 
 # %% [markdown]
 # ---
@@ -360,7 +343,7 @@ summarize_duplicates(shot_data)
 # #### Datatypes and Statistics
 
 # %%
-summarize_data_types_and_stats(shot_data)
+eda_utils.summarize_data_types_and_stats(shot_data)
 
 # %% [markdown]
 # ---
@@ -369,7 +352,7 @@ summarize_data_types_and_stats(shot_data)
 # #### Outlier Analysis
 
 # %%
-detect_outliers_iqr(shot_data)
+eda_utils.detect_outliers_iqr(shot_data)
 
 # %% [markdown]
 # ---
@@ -378,17 +361,16 @@ detect_outliers_iqr(shot_data)
 # ### 4.2 Distribution of Shots
 
 # %%
-plot_shot_count_per_season(shot_data)
+eda_utils.plot_shot_count_per_season(shot_data)
 
 # %%
-plot_shot_type_distribution(shot_data)
-
-
-# %%
-plot_top_action_types(shot_data)
+eda_utils.plot_shot_type_distribution(shot_data)
 
 # %%
-plot_made_shots_per_team(shot_data)
+eda_utils.plot_top_action_types(shot_data)
+
+# %%
+eda_utils.plot_made_shots_per_team(shot_data)
 
 # %% [markdown]
 # ---
@@ -397,14 +379,13 @@ plot_made_shots_per_team(shot_data)
 # ### 4.3 Shot Distance Analysis
 
 # %%
-plot_shot_distance_hist(shot_data)
+eda_utils.plot_shot_distance_hist(shot_data)
 
 # %% [markdown]
 # Modern NBA offenses prioritize high-efficiency shots; either at the rim or from beyond the arc while mid-range attempts have steadily declined in frequency.
 
 # %%
-plot_shot_distance_by_type(shot_data)
-
+eda_utils.plot_shot_distance_by_type(shot_data)
 
 # %% [markdown]
 # #### Shot Distance Distribution by Shot Type
@@ -427,10 +408,10 @@ fig, axes = plt.subplots(2, 2, figsize=(16,12))
 ax1, ax2, ax3, ax4 = axes.flatten()
 
 # Die FG%-Plots auf die Subplots zeichnen
-plot_shot_distance_fg(shot_data, ax=ax1)   # FG% nach Distanz
-plot_time_pressure(shot_data, ax=ax2)     # FG% nach Time Pressure
-plot_zone_efficiency(shot_data, ax=ax3)    # FG% nach Zone
-plot_period_effect(shot_data, ax=ax4)      # FG% nach Period
+eda_utils.plot_shot_distance_fg(shot_data, ax=ax1)   # FG% nach Distanz
+eda_utils.plot_time_pressure(shot_data, ax=ax2)     # FG% nach Time Pressure
+eda_utils.plot_zone_efficiency(shot_data, ax=ax3)    # FG% nach Zone
+eda_utils.plot_period_effect(shot_data, ax=ax4)      # FG% nach Period
 
 # Layout anpassen
 plt.tight_layout()
@@ -500,14 +481,14 @@ print(f"Available seasons: {SEASONS}")
 
 # %%
 # Dropdown for players
-player_dropdown = Dropdown(
+player_dropdown = eda_utils.Dropdown(
     options=available_players,
     description='Player:',
     style={'description_width': '120px'}
 )
 
 # Multi-select for seasons
-season_select = SelectMultiple(
+season_select = eda_utils.SelectMultiple(
     options=SEASONS,
     value=[SEASONS[-1]],  # Default: last season
     description='Seasons:',
@@ -516,7 +497,7 @@ season_select = SelectMultiple(
 )
 
 # Output for plot
-output_shot_chart = Output()
+output_shot_chart = eda_utils.Output()
 
 def update_shot_chart(player, seasons):
     """Update shot chart based on widget values."""
@@ -525,7 +506,7 @@ def update_shot_chart(player, seasons):
         if not seasons:
             print("Please select at least one season.")
         else:
-            fig = plot_hex_shot_chart(shot_data, player, list(seasons))
+            fig = eda_utils.plot_hex_shot_chart(shot_data, player, list(seasons))
             fig.show()
 
 # Widget observers
@@ -539,8 +520,8 @@ season_select.observe(
 )
 
 # Layout for shot chart
-shot_chart_controls = VBox([
-    HBox([player_dropdown, season_select]),
+shot_chart_controls = eda_utils.VBox([
+    eda_utils.HBox([player_dropdown, season_select]),
     output_shot_chart
 ])
 
@@ -552,14 +533,14 @@ update_shot_chart(player_dropdown.value, season_select.value)
 
 # %%
 # Dropdown for teams
-team_dropdown = Dropdown(
+team_dropdown = eda_utils.Dropdown(
     options=TEAM_NAMES,
     description='Team:',
     style={'description_width': '120px'}
 )
 
 # Dropdown for season
-season_dropdown = Dropdown(
+season_dropdown = eda_utils.Dropdown(
     options=SEASONS,
     value=SEASONS[-1],  # Default: last season
     description='Season:',
@@ -567,14 +548,14 @@ season_dropdown = Dropdown(
 )
 
 # Output for PPP plot
-output_ppp_heatmap = Output()
+output_ppp_heatmap = eda_utils.Output()
 
 def update_ppp_heatmap(team, season):
     """Update PPP heatmap based on widget values."""
     with output_ppp_heatmap:
         output_ppp_heatmap.clear_output(wait=True)
-        ppp_matrix = calculate_ppp(shot_data, team, season, top_n=10)
-        fig = plot_ppp_heatmap(ppp_matrix, team, season)
+        ppp_matrix = eda_utils.ecalculate_ppp(shot_data, team, season, top_n=10)
+        fig = eda_utils.plot_ppp_heatmap(ppp_matrix, team, season)
         fig.show()
 
 # Widget observers
@@ -588,8 +569,8 @@ season_dropdown.observe(
 )
 
 # Layout for PPP heatmap
-ppp_controls = VBox([
-    HBox([team_dropdown, season_dropdown]),
+ppp_controls = eda_utils.VBox([
+    eda_utils.HBox([team_dropdown, season_dropdown]),
     output_ppp_heatmap
 ])
 
@@ -606,7 +587,7 @@ update_ppp_heatmap(team_dropdown.value, season_dropdown.value)
 # ### 4.6 Distance Trends Across Seasons
 
 # %%
-plot_season_trends(shot_data)
+eda_utils.plot_season_trends(shot_data)
 
 # %% [markdown]
 # #### League Evolution: Shot Distance & 3-Point Emphasis
@@ -638,7 +619,7 @@ plot_season_trends(shot_data)
 # #### **CUSTOM_SHOT_ZONE**
 
 # %%
-shot_data = create_custom_shot_zone(shot_data)
+shot_data = feature_engineering_utils.create_custom_shot_zone(shot_data)
 
 # %% [markdown]
 # - **Description:** A highly granular division of the court that combines distance and direction.
@@ -656,7 +637,7 @@ shot_data = create_custom_shot_zone(shot_data)
 # #### **SHOT_ANGLE**
 
 # %%
-shot_data = calculate_shot_angle(shot_data)
+shot_data = feature_engineering_utils.calculate_shot_angle(shot_data)
 
 # %% [markdown]
 # - **Description:** The angle of the shooter relative to the basket (in degrees).
@@ -673,7 +654,7 @@ shot_data = calculate_shot_angle(shot_data)
 # #### **SHOT_VALUE**
 
 # %%
-shot_data = calculate_shot_value(shot_data)
+shot_data = feature_engineering_utils.calculate_shot_value(shot_data)
 
 # %% [markdown]
 # - **Description:** The potential point value assigned to the shot.
@@ -688,7 +669,7 @@ shot_data = calculate_shot_value(shot_data)
 # #### **TIME_REMAINING**
 
 # %%
-shot_data = calculate_time_remaining(shot_data)
+shot_data = feature_engineering_utils.calculate_time_remaining(shot_data)
 
 # %% [markdown]
 # - **Description:** The total time remaining in the current quarter in seconds.
@@ -712,7 +693,7 @@ shot_data = calculate_time_remaining(shot_data)
 # #### **PLAYER_SEASON_FG_PCT**
 
 # %%
-shot_data = calculate_player_season_fg(shot_data)
+shot_data = feature_engineering_utils.calculate_player_season_fg(shot_data)
 
 # %% [markdown]
 # - **Description:** The player's general shooting percentage for the current season up to the current game.
@@ -727,7 +708,7 @@ shot_data = calculate_player_season_fg(shot_data)
 # #### **PLAYER_ZONE_FG_PCT**
 
 # %%
-shot_data = calculate_player_zone_fg(shot_data)
+shot_data = feature_engineering_utils.calculate_player_zone_fg(shot_data)
 
 # %% [markdown]
 # - **Description:** The player's shooting percentage specifically in the current `CUSTOM_SHOT_ZONE`.
@@ -742,7 +723,7 @@ shot_data = calculate_player_zone_fg(shot_data)
 # #### **LAST_5_SHOTS_MADE (Hot Hand)**
 
 # %%
-shot_data = calculate_hot_hand(shot_data)
+shot_data = feature_engineering_utils.calculate_hot_hand(shot_data)
 
 # %% [markdown]
 # - **Description:** An indicator of short-term momentum or "rhythm."
@@ -757,7 +738,7 @@ shot_data = calculate_hot_hand(shot_data)
 # #### **PLAYER_LAST_100_FG_PCT (Long-Term Form)**
 
 # %%
-shot_data = calculate_long_term_form(shot_data)
+shot_data = feature_engineering_utils.calculate_long_term_form(shot_data)
 
 # %% [markdown]
 # - **Description:** The medium-to-long-term form curve of the player.
@@ -781,11 +762,11 @@ shot_data = calculate_long_term_form(shot_data)
 # #### **OPP_DEF_STRENGTH (Opponent Defense)**
 
 # %%
-shot_data = add_team_abbreviations(shot_data)
+shot_data = feature_engineering_utils.add_team_abbreviations(shot_data)
 
-shot_data = identify_opponent(shot_data)
+shot_data = feature_engineering_utils.identify_opponent(shot_data)
 
-shot_data = calculate_opponent_def_strength(shot_data)
+shot_data = feature_engineering_utils.calculate_opponent_def_strength(shot_data)
 
 # %% [markdown]
 # - **Description:** A rating of how effective the opposing team's defense is at stopping shots.
@@ -800,10 +781,10 @@ shot_data = calculate_opponent_def_strength(shot_data)
 # #### **SHOT_CLOCK**
 
 # %%
-calculate_shot_clock_from_pbp('../data/raw/nba_raw_pbp_data.parquet', '../data/processed/nba_pbp_with_shot_clock.parquet')
+feature_engineering_utils.calculate_shot_clock_from_pbp('../data/raw/nba_raw_pbp_data.parquet', '../data/processed/nba_pbp_with_shot_clock.parquet')
 
 # %%
-shot_data = merge_shot_clock(shot_data, '../data/processed/nba_pbp_with_shot_clock.parquet')
+shot_data = feature_engineering_utils.merge_shot_clock(shot_data, '../data/processed/nba_pbp_with_shot_clock.parquet')
 
 # %% [markdown]
 # - **Description:** The time remaining on the 24-second shot clock when the shot was taken.
@@ -834,7 +815,7 @@ shot_data = merge_shot_clock(shot_data, '../data/processed/nba_pbp_with_shot_clo
 # #### **PLAYER_HEIGHT_CM**
 
 # %%
-shot_data = add_player_height(shot_data, '../data/raw/nba_raw_player_data.csv')
+shot_data = feature_engineering_utils.add_player_height(shot_data, '../data/raw/nba_raw_player_data.csv')
 
 # %% [markdown]
 # - **Description:** The player's physical height represented as a numeric integer value (in centimeters).
@@ -849,7 +830,7 @@ shot_data = add_player_height(shot_data, '../data/raw/nba_raw_player_data.csv')
 # #### **PLAYER_POSITION**
 
 # %%
-shot_data = add_player_position(shot_data, '../data/raw/nba_raw_player_data.csv')
+shot_data = feature_engineering_utils.add_player_position(shot_data, '../data/raw/nba_raw_player_data.csv')
 
 # %% [markdown]
 # - **Description:** The official designated role of the player on the roster.
@@ -876,12 +857,12 @@ shot_data.to_parquet("../data/processed/nba_processed_shot_data.parquet", index=
 # %%
 # 1. Clean the data (removing metadata and leakage columns like EVENT_TYPE)
 # This ensures the model learns patterns, not just 'cheats'
-df_model = clean_data_for_training(shot_data)
+df_model = logreg_modeling_utils.clean_data_for_training(shot_data)
 
 # 2. Split the data chronologically
 # We define X_test and y_test here as the shared foundation for all models
 SPLIT_SEASON = '2024-25'
-X_train, y_train, X_test, y_test = split_data_by_season(
+X_train, y_train, X_test, y_test = logreg_modeling_utils.split_data_by_season(
     df_model,
     split_season=SPLIT_SEASON
 )
@@ -1018,6 +999,94 @@ df_eval_log_reg[['PLAYER_NAME', 'SHOT_TYPE', 'PROBABILITY_MAKE', 'xPts']].head()
 # #### **Final Verdict:** 
 # **Logistic Regression is better suited for stable, aggregate score prediction, but **XGBoost is the stronger choice as a shot decision optimizer**. Its superior discrimination and more accurate xPTS estimates make it better aligned with the goal of improving shot selection and, ultimately, offensive efficiency.**
 #
+
+# %% [markdown]
+# ## 6.2 Creating XGBoost predictions for Season 2024/25
+#
+# We now generate a Parquet file containing shot-level predicted make probabilities produced by our trained XGBoost model for the 2024/25 season.
+#
+# The output file (../data/processed/xgboost_preds_2024-25.parquet) stores the predicted probabilities together with relevant metadata (player, game, location, shot value, timestamps, and video URLs). This Parquet file will be consumed by the Streamlit app to power interactive visualizations and decision-support features.
+#
+#
+
+# %%
+# 1) Paths
+MODEL_PATH = "../models/nba_xgboost_model.joblib"
+DATA_PATH = "../data/processed/nba_processed_shot_data.parquet"
+SEASON = "2024-25"
+
+# 2) Load model and data
+model = joblib.load(MODEL_PATH)
+df_all = pd.read_parquet(DATA_PATH)
+
+# 3) Filter season and create feature matrix compatible with model
+df_season = df_all[df_all["SEASON"] == SEASON].copy()
+# clean_data_for_training should return the feature matrix used by the pipeline
+X = xg_boost_modeling_utils.clean_data_for_training(df_season)
+
+# ensure indices align to original rows kept
+X = X.loc[X.index.intersection(df_season.index)]
+df_meta = df_season.loc[X.index].copy()
+
+# 4) Predict probabilities (class 1 = made)
+probs = model.predict_proba(X)[:, 1]
+
+# 5) Build output dataframe with requested columns (map PCT -> PTC naming)
+out = pd.DataFrame(index=X.index)
+out["TEAM_NAME"] = df_meta.get("TEAM_NAME")
+out["PERIOD"] = df_meta.get("PERIOD")
+out["ACTION_TYPE"] = df_meta.get("ACTION_TYPE")
+out["SHOT_DISTANCE"] = df_meta.get("SHOT_DISTANCE")
+out["LOC_X"] = df_meta.get("LOC_X")
+out["LOC_Y"] = df_meta.get("LOC_Y")
+out["PLAYER_SEASON_FG_PTC"] = df_meta.get("PLAYER_SEASON_FG_PCT")
+out["SEASON"] = df_meta.get("SEASON")
+out["CUSTOM_SHOT_ZONE"] = df_meta.get("CUSTOM_SHOT_ZONE")
+out["SHOT_VALUE"] = df_meta.get("SHOT_VALUE")
+out["SHOT_ANGLE"] = df_meta.get("SHOT_ANGLE")
+out["TIME_REMAINING"] = df_meta.get("TIME_REMAINING")
+out["PLAYER_ZONE_FG_PTC"] = df_meta.get("PLAYER_ZONE_FG_PCT")
+out["LAST_5_SHOTS_MADE"] = df_meta.get("LAST_5_SHOTS_MADE")
+out["OPP_DEF_STRENGTH"] = df_meta.get("OPP_DEF_STRENGTH")
+out["SHOTCLOCK"] = df_meta.get("SHOTCLOCK")
+out["predicted_shot_probability"] = probs
+out["TEAM_ID"] = df_meta.get("TEAM_ID")
+out["GAME_EVENT_ID"] = df_meta.get("GAME_EVENT_ID")
+out["PLAYER_NAME"] = df_meta.get("PLAYER_NAME")
+out["PLAYER_ID"] = df_meta.get("PLAYER_ID")
+out["GAME_ID"] = df_meta.get("GAME_ID")
+out["HTM"] = df_meta.get("HTM")
+out["VTM"] = df_meta.get("VTM")
+out["SHOT_MADE_FLAG"] = df_meta.get("SHOT_MADE_FLAG")
+out["MINUTES_REMAINING"] = df_meta.get("MINUTES_REMAINING")
+out["SECONDS_REMAINING"] = df_meta.get("SECONDS_REMAINING")
+
+# 6) Build video_url
+BASE_URL = (
+    "https://www.nba.com/stats/events"
+    "?CFID=&CFPARAMS=&GameEventID={GameEventID}&GameID={GameID}&Season={Season}&flag=1"
+)
+out["video_url"] = out.apply(
+    lambda r: BASE_URL.format(GameEventID=int(r["GAME_EVENT_ID"]) if pd.notna(r["GAME_EVENT_ID"]) else "",
+                              GameID=r["GAME_ID"] if pd.notna(r["GAME_ID"]) else "",
+                              Season=r["SEASON"] if pd.notna(r["SEASON"]) else ""),
+    axis=1
+)
+
+# 7) Reorder columns
+required_cols = [
+    "TEAM_NAME","PERIOD","ACTION_TYPE","SHOT_DISTANCE","LOC_X","LOC_Y",
+    "PLAYER_SEASON_FG_PTC","SEASON","CUSTOM_SHOT_ZONE","SHOT_VALUE","SHOT_ANGLE","TIME_REMAINING",
+    "PLAYER_ZONE_FG_PTC","LAST_5_SHOTS_MADE","OPP_DEF_STRENGTH","SHOTCLOCK",
+    "predicted_shot_probability","TEAM_ID","GAME_EVENT_ID","PLAYER_NAME",
+    "PLAYER_ID","GAME_ID","HTM","VTM","SHOT_MADE_FLAG","MINUTES_REMAINING",
+    "SECONDS_REMAINING","video_url"
+]
+out = out.reindex(columns=[c for c in required_cols if c in out.columns])
+
+# 8) Save or return
+out.to_parquet("../data/processed/xgboost_preds_2024-25.parquet", index=True)
+print("Predictions saved: ../data/processed/xgboost_preds_2024-25.parquet")
 
 # %% [markdown]
 # # 7. Challenges with Modeling

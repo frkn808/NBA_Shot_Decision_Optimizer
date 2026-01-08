@@ -1,8 +1,5 @@
 # Report: Shot Decision Optimizer
 
-**Projekt:** Big Data 
-**Datum:** 31.12.2025
-
 ---
 
 ## 1. Problemstellung, Ansatz und Lösung
@@ -23,9 +20,9 @@ Die entwickelte Pipeline folgt einem stringenten logischen Aufbau, der den „Ro
 
 1.  **Datenakquise und -speicherung:** Mittels der `nba_api` wurden Rohdaten der `ShotChartDetail` und `PlayByPlayV3` Endpunkte für mehrere Saisons extrahiert. Die Implementierung in `utils/load_data_utils.py` kapselt diese Logik und speichert die Daten effizient im **Parquet-Format**, um schnelle Lesezugriffe für die nachfolgenden Analyseschritte zu gewährleisten.
 
-2.  **Explorative Datenanalyse (EDA):** Das Skript `scripts/eda.py` nutzt Funktionen aus `utils/eda_utils.py`, um ein tiefes Verständnis der Daten zu erlangen. Analysiert wurden Verteilungen (z.B. Wurfdistanz), Korrelationen (z.B. Wurfeffizienz vs. verbleibende Zeit) und Trends über Saisons hinweg. Diese Phase war entscheidend, um Hypothesen für das Feature Engineering zu validieren.
+2.  **Explorative Datenanalyse (EDA):** Das Skript `scripts/eda.py` (alternativ unter: `notebooks/eda.ipynb`) nutzt Funktionen aus `utils/eda_utils.py`, um ein tiefes Verständnis der Daten zu erlangen. Analysiert wurden Verteilungen (z.B. Wurfdistanz), Korrelationen (z.B. Wurfeffizienz vs. verbleibende Zeit) und Trends über Saisons hinweg. Diese Phase war entscheidend, um Hypothesen für das Feature Engineering zu validieren.
 
-3.  **Feature Engineering:** Dies war der Kern der Wertschöpfung. In `utils/feature_engineering_utils.py` wurden über 30 Features implementiert, die sich in vier Kategorien einteilen lassen:
+3.  **Feature Engineering:** Dies war der Kern der Wertschöpfung. In `utils/feature_engineering_utils.py` wurden Features implementiert, die sich in vier Kategorien einteilen lassen:
     *   **Geometrische Features:** `SHOT_ANGLE`, `CUSTOM_SHOT_ZONE`
     *   **Kontext-Features:** `SHOTCLOCK` (aufwändig aus Play-by-Play-Daten rekonstruiert), `TIME_REMAINING`
     *   **Historische Spieler-Features:** `PLAYER_SEASON_FG_PCT`, `PLAYER_ZONE_FG_PCT`, `LAST_5_SHOTS_MADE` (Momentum), die über `rolling()` und `shift()` leakagefrei berechnet wurden.
@@ -66,7 +63,7 @@ Die Rohdaten sowie die prozessierten, mit Features angereicherten Daten wurden i
 *   **Kompression:** Parquet bietet eine hocheffiziente Kompression, was die Speicherkosten und I/O-Latenz reduziert.
 *   **Schema-Evolution:** Das Format unterstützt die Weiterentwicklung des Datenschemas, was für iterative Feature-Engineering-Zyklen vorteilhaft ist.
 
-Die Verzeichnisstruktur `data/raw` und `data/processed` sorgt für eine klare Trennung der Datenintegritätsstufen und unterstützt reproduzierbare Analyse-Pipelines.
+Die Verzeichnisstruktur `data/raw`, `data/predict` und  `data/processed` sorgt für eine klare Trennung der Datenintegritätsstufen und unterstützt reproduzierbare Analyse-Pipelines.
 
 
 #### 2.1.2 Pre-processing Pipeline: Die Logik hinter den Transformationen
@@ -109,7 +106,7 @@ XGBoost ist ein Ensemble-Verfahren, das sequenziell schwache Lerner (Entscheidun
 
 $\text{Obj}(t) = \sum_{i=1}^{n} L(y_i, \hat{y}_i^{(t-1)} + f_t(x_i)) + \Omega(f_t)$
 
-Die Stärke von XGBoost liegt in seiner Fähigkeit, hochdimensionale, nicht-lineare Interaktionen zwischen Features zu modellieren (z.B. die Effizienz eines Spielers *in einer bestimmten Zone* unter *hohem Zeitdruck*).
+Die Stärke von XGBoost liegt in seiner Fähigkeit, hochdimensionale, nicht-lineare Interaktionen zwischen Features zu modellieren.
 
 #### 2.2.2 Evaluationsmetriken und Interpretation der Ergebnisse
 
@@ -131,11 +128,19 @@ Die entscheidende Validierung erfolgte auf Makro-Ebene durch Aggregation der `xP
 
 ### 2.3 Model & Daten: „Big Data adressiert“
 
-Das Projekt wurde von Grund auf so konzipiert, dass es den Herausforderungen von Big Data gerecht wird.
 
-*   **Skalierbarkeit:** Die Datenverarbeitung wurde durch **vektorisierte Operationen** in `pandas` und `numpy` implementiert, anstatt ineffizienter Schleifen. Dies ist entscheidend für die Skalierung der Performance mit der Datengröße ($O(n)$ Komplexität). Die saisonweise Datenakquise ist eine Form des **Batch Processing**, die eine Überlastung der API verhindert und die Verarbeitung großer Datenmengen ermöglicht. Das System ist konzeptionell für eine Migration auf eine verteilte Computing-Plattform wie Apache Spark vorbereitet, da die Logik bereits in transformator- und funktionsbasierten Modulen gekapselt ist.
+*   **Skalierbarkeit:** Die saisonweise Datenakquise ist eine Form des **Batch Processing**, die eine Überlastung der API verhindert und die Verarbeitung großer Datenmengen ermöglicht. Das System ist konzeptionell für eine Migration auf eine verteilte Computing-Plattform wie Apache Spark vorbereitet, da die Logik bereits in transformator- und funktionsbasierten Modulen gekapselt ist.
 
 *   **Automation:** Die Pipeline ist vollständig skriptbasiert. Die `utils`-Module entkoppeln die Implementierungsdetails von der Ausführungslogik in den `scripts`-Notebooks. Dies ermöglicht eine automatisierte Ausführung der gesamten Kette, von der Datenakquise über das Feature Engineering bis zum Modelltraining und der Evaluation.
 
-*   **Minimierung des Memory Overheads:** Die Wahl von **Parquet** als Speicherformat reduziert den Speicherbedarf und die Ladezeiten erheblich. Die Verwendung von `pandas`-internen, optimierten Funktionen wie `rolling()` und `transform()` ist speichereffizienter als manuelle Implementierungen. Für ein noch größeres Datenvolumen könnten `pandas`-Iteratoren oder Frameworks wie `Dask` eingesetzt werden, um Out-of-Core-Processing zu ermöglichen, ohne die bestehende Code-Architektur grundlegend ändern zu müssen.
+*   **Minimierung des Memory Overheads:** Die Wahl von **Parquet** als Speicherformat reduziert den Speicherbedarf und die Ladezeiten erheblich. Die Verwendung von `pandas`-internen, optimierten Funktionen wie `rolling()` und `transform()` ist speichereffizienter als manuelle Implementierungen. Für ein noch größeres Datenvolumen könnten `pandas`-Iteratoren oder Frameworks wie `Polars` eingesetzt werden.
 
+
+## Rollenverteilung:
+Interdisziplinäres Team mit unterschiedlichen Schwerpunkten aber übergreifenden Kompetenzen. 
+
+- **Enes**: EDA, Streamlit, Pipeline, Documentation (33.33%)
+- **Furkan**: Pipeline, Feature Engineering, Research, Modeling (Logistic Regression), Documentation (33.33%)
+- **Melih**: EDA, Research, Modeling (XGBoost), Documentation (33.33%)
+
+Alle Teammitglieder haben gemeinsam über ihren Aufgabenbereich den selben Workload gehabt.

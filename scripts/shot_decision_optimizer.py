@@ -40,9 +40,6 @@
 
 # %% [markdown]
 # ## Table of Contents
-
-# %% [markdown]
-# ## Table of Contents
 #
 # 1. [Introduction](#1-introduction)
 #    - [1.1 Project Context & Motivation](#11-project-context--motivation)
@@ -91,11 +88,23 @@
 # 9. [Comparative Analysis & Conclusion](#comparative-analysis-validating-the-predictability-ceiling)
 #    - [Final Conclusion: Embracing the Variance](#final-conclusion-embracing-the-variance)
 #
+# 10. [Conclusion](#10-conclusion)
+#     - [Summary of Findings](#101-summary-of-findings)
+#     - [Limitations](#102-limitations)
+#     - [Next Steps](#103-next-steps)
+#
 # 10. [Minimum Viable Product - Streamlit App](#minimum-viable-product-streamlit-app)
 #     - [NBA Shot Decision Optimizer Login Interface](#nba-shot-decision-optimizer-login-interface)
 #     - [Season Game Dashboard](#season-game-dashboard)
 #     - [High Risk Shot Analysis](#high-risk-shot-analysis)
+#    
 #
+# 11. [Outlook](#11-outlook)
+#       - [Immediate Improvement: Incorporating Defensive Context](#1111-immediate-improvement-incorporating-defensive-context)
+#       - [Advanced Data & Feature Strategies](#1112-advanced-data--feature-strategies)
+#       - [Advanced Model Architectures](#1113-advanced-model-architectures)
+#       - [AI/ML Integration](#1121-aiml-integration)
+#       - [Cloud Computing](#1122-cloud-computing)
 
 # %% [markdown]
 # ---
@@ -166,6 +175,7 @@ from IPython.display import display
 import numpy as np
 import matplotlib.pyplot as plt
 import joblib
+import os
 
 import seaborn as sns
 from pathlib import Path
@@ -914,11 +924,11 @@ df_eval_log_reg[['PLAYER_NAME', 'SHOT_TYPE', 'PROBABILITY_MAKE', 'xPts']].head()
 # <table style="width:80%">
 #   <tr>
 #     <td style="width:50%; text-align:center;">
-#       <img src="images/logreg_Game_Validation.png" alt="LogReg" style="width:100%">
+#       <img src="./images/logReg_Game_Validation.png" alt="LogReg" style="width:100%">
 #       <br><em>Logistic Regression Validation</em>
 #     </td>
 #     <td style="width:50%; text-align:center;">
-#       <img src="images/xgBoost_Game_Validation.png" alt="XGBoost" style="width:100%">
+#       <img src="./images/xgBoost_Game_Validation.png" alt="XGBoost" style="width:100%">
 #       <br><em>XGBoost Validation</em>
 #     </td>
 #   </tr>
@@ -930,11 +940,11 @@ df_eval_log_reg[['PLAYER_NAME', 'SHOT_TYPE', 'PROBABILITY_MAKE', 'xPts']].head()
 # <table style="width:80%">
 #   <tr>
 #     <td style="width:50%; text-align:center;">
-#       <img src="images/logreg_Calibration.png" alt="LogReg" style="width:100%">
+#       <img src="./images/logReg_Calibration.png" alt="LogReg" style="width:100%">
 #       <br><em>Logistic Regression Calibration</em>
 #     </td>
 #     <td style="width:50%; text-align:center;">
-#       <img src="images/xgBoost_Calibration.png" alt="XGBoost" style="width:100%">
+#       <img src="./images/xgBoost_Calibration.png" alt="XGBoost" style="width:100%">
 #       <br><em>XGBoost Calibration</em>
 #     </td>
 #   </tr>
@@ -947,11 +957,11 @@ df_eval_log_reg[['PLAYER_NAME', 'SHOT_TYPE', 'PROBABILITY_MAKE', 'xPts']].head()
 # <table style="width:50%">
 #   <tr>
 #     <td style="width:50%; text-align:center;">
-#       <img src="images/logreg_Model_Metrics.png" alt="LogReg" style="width:100%">
+#       <img src="./images/logReg_Model_Metrics.png" alt="LogReg" style="width:100%">
 #       <br><em>Logistic Regression Model Metrics</em>
 #     </td>
 #     <td style="width:50%; text-align:center;">
-#       <img src="images/xgBoost_Model_Metrics.png" alt="XGBoost" style="width:100%">
+#       <img src="./images/xgBoost_Model_Metrics.png" alt="XGBoost" style="width:100%">
 #       <br><em>XGBoost Model Metrics</em>
 #     </td>
 #   </tr>
@@ -1071,9 +1081,12 @@ required_cols = [
 ]
 out = out.reindex(columns=[c for c in required_cols if c in out.columns])
 
-# 8) Save or return
-out.to_parquet("../data/predict/xgboost_preds_2024-25.parquet", index=True)
-print("Predictions saved: ../data/predict/xgboost_preds_2024-25.parquet")
+# 8) Save or return — ensure predict directory exists
+PREDICT_DIR = "../data/predict"
+os.makedirs(PREDICT_DIR, exist_ok=True)
+
+output_path = os.path.join(PREDICT_DIR, "xgboost_preds_2024-25.parquet")
+out.to_parquet(output_path, index=True)
 
 # %% [markdown]
 # # 7. Challenges with Modeling
@@ -1431,3 +1444,58 @@ curry_shot[["ACTION_TYPE", "LOC_Y", "LOC_X", "PROBABILITY_MAKE", "xPts"]]
 
 # %% [markdown]
 # ![Reaves Shot](images/reaves_shot.png)
+
+# %% [markdown]
+# # 11. Outlook
+# ---
+# ## 11.1. Enhancing the Shot Decision Optimizer
+#
+# The current model provides a strong baseline for evaluating shot quality. The most significant improvements will come from incorporating more sophisticated data and exploring advanced modeling techniques.
+#
+# ### 11.1.1 Immediate Improvement: Incorporating Defensive Context
+#
+# The model's primary "blind spot" is the lack of defensive data. The single most impactful enhancement would be the integration of **player tracking data** (e.g., from sources like Second Spectrum).
+#
+# -   **Key Features to Engineer:**
+#     -   **Distance to Nearest Defender:** Quantify how "open" a shooter is.
+#     -   **Shot Contest Quality:** Measure the defender's proximity and movement at the moment of the shot.
+#     -   **Defensive Player Caliber:** Include a rating for the primary defender on the play. A shot contested by an elite defender is fundamentally different from one contested by a poor defender.
+#
+# This would allow the model to distinguish between a truly open look and a heavily contested player, dramatically improving the accuracy of the `xPts` metric.
+#
+# ### 11.1.2 Advanced Data & Feature Strategies
+# -   **Data-Driven Player Archetypes:** Move beyond simple positions (`Guard`, `Center`). Use unsupervised clustering on player statistics to derive modern archetypes (`3&D Wing`, `Rim-Running Big`, `Playmaking Guard`) and use this as a categorical feature.
+#
+# -   **Alternative Data Sources (Conceptual):**
+#     -   **Sports Betting Data:** While betting lines on game outcomes (Win/Loss, Total Points) are not directly useful for predicting `SHOT_MADE_FLAG`, **player prop bets** (e.g., "Player X to score over 25.5 points") could serve as a proxy for a player's expected performance in a given game. This could be a feature to adjust a player's baseline skill level for a specific matchup.
+#     -   **Biomechanical Data:** In the future, data from wearables or high-fidelity computer vision systems could provide features based on a player's shooting form, balance, and release point, offering another layer of predictive insight.
+#
+# ### 11.1.3 Advanced Model Architectures
+#
+# -   **Graph Neural Networks (GNNs):** Represent the 10 players on the court as nodes in a graph. A GNN could learn the complex spatial relationships and interactions between the shooter, their teammates, and the defenders, providing a more holistic view of the possession.
+# -   **Sequence Models (LSTMs/Transformers):** Treat a possession as a sequence of events. A sequence model could analyze the events leading up to a shot (e.g., a pick-and-roll, an off-ball screen) to better understand the context in which the shot was created.
+#
+# ---
+# ## 11.2. Broader Industry Trends
+#
+# This project serves as an microcosm of two of the most significant trends in the technology industry today.
+#
+# ### 11.2.1 AI/ML Integration
+#
+# -   **Industry Impact:** The project illustrates the industry-wide shift from **descriptive analytics** ("what happened," e.g., a heatmap) to **prescriptive analytics** ("what should we do," e.g., identifying high-xPts shots to prioritize). This data driven decision making is transforming fields from finance (fraud detection) to logistics (route optimization).
+# -   **Skill Requirements:** This project highlights the need for "full-stack" data scientists. The most valuable professionals are not just modelers but can handle the entire end-to-end workflow: data engineering, robust feature creation, model training, and, crucially, **interpreting and communicating the model's limitations**.
+#
+# ### 11.2.2 Cloud Computing
+#
+# In a professional setting, this project would not run on a single laptop. Its entire lifecycle would be managed in the cloud, exposing critical DevOps and MLOps concepts.
+#
+# -   **Evolution & Service Models:**
+#     -   **Data Lake:** The raw data from APIs would be ingested and stored durably in a data lake, such as **Amazon S3** or **Google Cloud Storage**.
+#     -   **Data Warehouse:** The processed, feature-enriched data would be loaded into a cloud data warehouse like **Snowflake**, **BigQuery**, or **Redshift** for high-performance analytical queries.
+#     -   **Scalable Training:** Model training and hyperparameter tuning would be executed on-demand using powerful cloud VMs or managed services like **AWS SageMaker** or **Vertex AI**, allowing for much larger-scale experimentation.
+#     -   **Deployment (MLOps):** The final model would be deployed as a scalable API endpoint via a service like **AWS Lambda** or a container on **Kubernetes**. This endpoint could then power a dashboard or even provide data feeds for live broadcasts.
+#
+#
+
+# %% [markdown]
+#
